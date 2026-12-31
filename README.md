@@ -1,0 +1,63 @@
+# GTA Bihar
+
+An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
+
+**Status: version 0.1, first playable build.** Stylised low-poly graphics. Every model and sound is generated in code, so there are no third-party assets.
+
+| Village | Highway |
+|---|---|
+| ![Village](docs/village.jpg) | ![Highway](docs/highway.jpg) |
+| **Patna** | **Night** |
+| ![Patna](docs/patna.jpg) | ![Night](docs/night.jpg) |
+
+## Play
+
+1. Install [Godot 4.8](https://godotengine.org/download) (standard version).
+2. Import `project.godot` and press **F5**.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| W A S D | Move / drive | F | Enter or leave vehicle |
+| Mouse | Look | V | First / third person |
+| Shift | Run | L / H | Lights / horn |
+| Space | Jump / handbrake | Esc | Pause |
+| E | Talk | | Gamepads are also mapped |
+
+Touch controls appear automatically on touchscreens.
+
+**First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
+
+## In version 0.1
+
+- Village, highway with farms and petrol pump, and a small Patna with station, Golghar, maidan and Ganga ghat
+- Walking, running, jumping, stamina, health, first and third person
+- One motorcycle and one SUV with fuel, damage, lights, horn and engine sound
+- One repeatable mission with timer and reward
+- Day and night cycle, minimap, HUD, main and pause menus
+
+## Roadmap
+
+- [x] **0.1** Village, basic city, motorcycle, SUV, one mission
+- [ ] **0.2** Save and load, buying a business and property, walking NPCs, traffic
+- [ ] **0.3** Bigger Patna, more vehicles, police, more missions, business management
+- [ ] **0.4** Multiplayer prototype
+- [ ] **0.5** Android build, tuning and device testing
+- [ ] **Later** Full story, more cities, festivals, 100+ missions
+
+## Code
+
+| File | Purpose |
+|---|---|
+| `scripts/main.gd` | Creates everything; day/night, refuelling, respawn |
+| `scripts/game.gd` | Shared money, health and input bindings |
+| `scripts/world.gd` | Builds the map |
+| `scripts/player.gd`, `human.gd` | Player movement and character model |
+| `scripts/vehicle.gd` | Motorcycle and SUV; add vehicles in `SPECS` |
+| `scripts/mission.gd` | Mission 1 |
+| `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
+
+Tests: `GODOT=/path/to/godot tests/run.sh`
+
+## Name
+
+"GTA" is a trademark of Take-Two Interactive. This is an unofficial fan project with no connection to them. The game needs its own name before any store release.

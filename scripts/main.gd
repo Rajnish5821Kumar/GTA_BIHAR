@@ -1,0 +1,160 @@
+extends Node3D
+## Creates the world, player, vehicles, mission and HUD, and runs the day/night cycle.
+
+const World = preload("res://scripts/world.gd")
+const Human = preload("res://scripts/human.gd")
+const Player = preload("res://scripts/player.gd")
+const Vehicle = preload("res://scripts/vehicle.gd")
+const CameraRig = preload("res://scripts/camera_rig.gd")
+const Mission = preload("res://scripts/mission.gd")
+const Hud = preload("res://scripts/hud.gd")
+const Kit = preload("res://scripts/kit.gd")
+const DAY_SECONDS := 1200.0
+
+var hour := 8.0
+var world: Node3D
+var player: CharacterBody3D
+var bike: CharacterBody3D
+var suv: CharacterBody3D
+var rig: Node3D
+var mission: Node3D
+var hud: CanvasLayer
+var _sun: DirectionalLight3D
+var _env: Environment
+var _sky: ProceduralSkyMaterial
+var _fuel_bill := 0.0
+
+
+func _ready() -> void:
+	_lighting()
+	world = World.new()
+	add_child(world)
+	player = Player.new()
+	player.position = World.HOME + Vector3(0, 0.1, 0)
+	add_child(player)
+	bike = _vehicle("bike", Vector3(7, 0.1, -5.5), -PI / 2)
+	suv = _vehicle("suv", Vector3(796, 0.1, -4), -PI / 2)
+	var chacha := Human.new()
+	chacha.shirt = Color(0.95, 0.75, 0.3)
+	chacha.trousers = Color(0.95, 0.95, 0.92)
+	chacha.position = World.CHACHA
+	chacha.rotation.y = PI / 2
+	add_child(chacha)
+	Kit.text(chacha, "Ramesh Chacha", Vector3(0, 2.25, 0), 36, Color(1, 0.9, 0.5), 0.0, true)
+	rig = CameraRig.new()
+	rig.player = player
+	rig.yaw = -PI / 2
+	add_child(rig)
+	mission = Mission.new()
+	mission.player = player
+	mission.bike = bike
+	add_child(mission)
+	hud = Hud.new()
+	hud.world = world
+	hud.player = player
+	hud.rig = rig
+	hud.mission = mission
+	add_child(hud)
+	Game.player_down.connect(_respawn)
+	_update_sky()
+
+
+func _vehicle(kind: String, pos: Vector3, yaw: float) -> CharacterBody3D:
+	var v := Vehicle.new()
+	v.kind = kind
+	v.position = pos
+	v.rotation.y = yaw
+	add_child(v)
+	return v
+
+
+func _lighting() -> void:
+	_sun = DirectionalLight3D.new()
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 90.0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	add_child(_sun)
+	_sky = ProceduralSkyMaterial.new()
+	var sky := Sky.new()
+	sky.sky_material = _sky
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.fog_enabled = true
+	_env.fog_density = 0.0012
+	_env.fog_sky_affect = 0.0
+	var node := WorldEnvironment.new()
+	node.environment = _env
+	add_child(node)
+
+
+func _update_sky() -> void:
+	var angle := (hour - 6.0) / 12.0 * PI  # 0 at sunrise, PI at sunset
+	var height := sin(angle)
+	var day := smoothstep(-0.12, 0.3, height)
+	var dusk := clampf(1.0 - absf(height) * 3.0, 0.0, 1.0)
+	_sun.rotation = Vector3(-clampf(angle, 0.12, PI - 0.12), 0.6, 0)
+	_sun.light_energy = 0.75 * day
+	_sun.visible = day > 0.01
+	_sun.light_color = Color(1, 0.96, 0.88).lerp(Color(1, 0.6, 0.35), dusk)
+	var horizon := Color(0.05, 0.06, 0.12).lerp(Color(0.75, 0.82, 0.88), day).lerp(Color(0.95, 0.55, 0.35), dusk * 0.6)
+	_sky.sky_top_color = Color(0.02, 0.03, 0.09).lerp(Color(0.25, 0.48, 0.8), day)
+	_sky.sky_horizon_color = horizon
+	_sky.ground_horizon_color = horizon
+	_sky.ground_bottom_color = horizon.darkened(0.3)
+	_env.fog_light_color = horizon
+	_env.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.8, 0.84, 0.9), day)
+	_env.ambient_light_energy = lerpf(0.4, 0.42, day)
+	for l in world.night_lights:
+		l.visible = day < 0.4
+
+
+func _process(delta: float) -> void:
+	hour = fposmod(hour + delta * 24.0 / DAY_SECONDS, 24.0)
+	_update_sky()
+	hud.clock = "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
+
+
+func _physics_process(delta: float) -> void:
+	Game.health = minf(100.0, Game.health + 0.8 * delta) if Game.health > 0.0 else 0.0
+	var v: CharacterBody3D = player.vehicle
+	if v and v.fuel < 99.0 and v.velocity.length() < 1.0 \
+			and v.global_position.distance_to(World.PUMP) < 9.0 and Game.money > 0:
+		var litres := minf(20.0 * delta, 100.0 - v.fuel)
+		v.fuel += litres
+		_fuel_bill += litres
+		if _fuel_bill >= 1.0:
+			Game.add_money(-int(_fuel_bill))
+			_fuel_bill = fmod(_fuel_bill, 1.0)
+		Game.say("Tel bhara ja raha hai...  (Refuelling, Rs 1 per %)", 1.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("vehicle"):
+		player.toggle_vehicle()
+	elif event.is_action_pressed("interact"):
+		mission.talk()
+	elif event.is_action_pressed("lights") and player.vehicle:
+		player.vehicle.toggle_lights()
+
+
+func _respawn() -> void:
+	mission.fail("Doodh gir gaya!  (The milk was lost!)")
+	if player.vehicle:
+		player.vehicle.velocity = Vector3.ZERO
+		player.toggle_vehicle()
+	# Bring the bike home too, so the mission can always be retried.
+	bike.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(7, 0.1, -5.5))
+	bike.velocity = Vector3.ZERO
+	bike.damage = 0.0
+	bike.reset_physics_interpolation()
+	player.global_position = World.HOME + Vector3(0, 0.1, 0)
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	var bill := mini(50, Game.money)
+	Game.add_money(-bill)
+	Game.health = 100.0
+	Game.say("Aap ghayal ho gaye. Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0)
