@@ -3,6 +3,7 @@ extends Node3D
 ## slow for corners and stop for anything in front of them.
 
 const Kit = preload("res://scripts/kit.gd")
+const Models = preload("res://scripts/models.gd")
 const TYPES := {
 	"auto": {"length": 2.8, "width": 1.4, "height": 1.8, "top": 9.0},
 	"car": {"length": 4.0, "width": 1.7, "height": 1.5, "top": 13.0},
@@ -72,11 +73,14 @@ func _spawn(kind: String, path: PackedVector2Array, next: int, at: Vector2, dir:
 	col.shape = shape
 	col.position.y = spec.height / 2.0 + 0.15
 	body.add_child(col)
-	body.position = Vector3(at.x, 0.05, at.y)
+	body.position = Vector3(at.x, 0.12, at.y)
 	body.rotation.y = atan2(-dir.x, -dir.y)
 	add_child(body)
 	_model(body, kind, n)
-	cars.append({"body": body, "spec": spec, "path": path, "next": next, "speed": 0.0, "blocked": false, "wait": 0.0, "ghost": 0.0})
+	Kit.merge(body)
+	var engine := Audio.emitter(body, Audio.sfx({"auto": "auto_run", "car": "car_run", "bus": "diesel_run", "truck": "diesel_run"}[kind], true), "Vehicle", 50.0, -5.0, 5.0)
+	var horn := Audio.emitter(body, Audio.sfx({"auto": "horn_auto", "car": "carhorn_1", "bus": "horn_bus", "truck": "horn_truck"}[kind]), "Vehicle", 110.0, 0.0, 9.0)
+	cars.append({"engine": engine, "horn": horn, "honk": randf_range(1.0, 2.5), "body": body, "spec": spec, "path": path, "next": next, "speed": 0.0, "blocked": false, "wait": 0.0, "ghost": 0.0})
 
 
 func _physics_process(delta: float) -> void:
@@ -107,6 +111,13 @@ func _look_ahead(car: Dictionary, n: int, delta: float) -> void:
 	if car.wait > 5.0:
 		car.ghost = 3.0
 		car.wait = 0.0
+	if by_player and car.speed < 1.0:  # waiting for the player: honk now and then
+		car.honk -= delta
+		if car.honk <= 0.0:
+			car.honk = randf_range(3.5, 7.0)
+			car.horn.play()
+	Audio.keep_loop(car.engine, player.global_position)
+	car.engine.pitch_scale = 0.7 + car.speed / car.spec.top * 0.5
 	car.blocked = by_player or (by_traffic and car.ghost <= 0.0)
 
 
@@ -140,46 +151,38 @@ func _drive(car: Dictionary, delta: float) -> void:
 		at = path[car.next]
 		left -= step
 		car.next = (car.next + 1) % path.size()
-	body.position = Vector3(at.x, 0.05, at.y)
+	body.position = Vector3(at.x, 0.12, at.y)
 	if car.speed > 0.1 and dir.length() > 0.5:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(-dir.x, -dir.y), 1.0 - exp(-7.0 * delta))
 
 
 func _model(b: Node3D, kind: String, n: int) -> void:
 	var s: Dictionary = TYPES[kind]
-	var glass := Kit.mat(Color(0.08, 0.11, 0.14), 0.1, 0.4)
-	var dark := Kit.mat(Color(0.08, 0.08, 0.09))
-	var red := Kit.mat(Color(0.7, 0.05, 0.05), 0.5, 0.0, 0.5)
-	var lamp := Kit.mat(Color(1, 0.96, 0.8), 0.2, 0.0, 0.6)
+	var red := Kit.mat(Color(0.5, 0.03, 0.03), 0.2, 0.1, 0.4)
+	var lamp := Kit.mat(Color(0.93, 0.95, 1.0), 0.05, 0.1, 0.4)
 	var w: float = s.width
 	var l: float = s.length
-	var h: float = s.height
 	match kind:
 		"auto":
-			Kit.box(b, Vector3(w, 0.7, l), Vector3(0, 0.65, 0), Kit.mat(Color(0.1, 0.45, 0.2)))
-			Kit.box(b, Vector3(w, 0.35, l * 0.8), Vector3(0, 1.65, 0.2), Kit.mat(Color(0.95, 0.75, 0.1)))
-			Kit.box(b, Vector3(w * 0.9, 0.55, 0.06), Vector3(0, 1.25, -l * 0.33), glass)
-			Kit.box(b, Vector3(w * 0.95, 0.55, 0.3), Vector3(0, 1.25, l * 0.4), dark)
-			Kit.ball(b, 0.16, Vector3(0, 1.22, -0.25), Kit.mat(Color(0.5, 0.33, 0.22)))
+			Models.auto(b)
+			Models.wheel(b, Vector3(0, 0.22, -1.1), 0.24, 0.12)
+			for x in [-0.56, 0.56]:
+				Models.wheel(b, Vector3(x, 0.22, 0.85), 0.24, 0.12)
+				Kit.box(b, Vector3(0.14, 0.1, 0.04), Vector3(x * 0.85, 0.72, 1.4), red)
+			return
 		"car":
-			var paint := Kit.mat([Color(0.75, 0.1, 0.1), Color(0.2, 0.35, 0.6), Color(0.8, 0.8, 0.82), Color(0.3, 0.3, 0.33)][n % 4], 0.25, 0.3)
-			Kit.box(b, Vector3(w, 0.6, l), Vector3(0, 0.65, 0), paint)
-			Kit.box(b, Vector3(w * 0.88, 0.5, l * 0.52), Vector3(0, 1.18, 0.25), glass)
-			Kit.box(b, Vector3(w * 0.86, 0.07, l * 0.48), Vector3(0, 1.45, 0.25), paint)
+			Models.car(b, l, w, s.height, Models.paint([Color(0.45, 0.04, 0.04), Color(0.08, 0.16, 0.34), Color(0.55, 0.56, 0.58), Color(0.16, 0.17, 0.18)][n % 4]), red)
 		"bus":
-			Kit.box(b, Vector3(w, 1.1, l), Vector3(0, 1.0, 0), Kit.mat(Color(0.85, 0.35, 0.1)))
-			Kit.box(b, Vector3(w * 0.97, 0.8, l * 0.98), Vector3(0, 1.95, 0), glass)
-			Kit.box(b, Vector3(w, 0.55, l), Vector3(0, 2.6, 0), Kit.mat(Color(0.95, 0.9, 0.75)))
-			Kit.text(b, "ARA - PATNA", Vector3(0, 2.6, -l / 2 - 0.03), 40, Color(1, 0.9, 0.3), PI)
+			Models.bus(b)
 		"truck":
-			Kit.box(b, Vector3(w, 1.9, 1.7), Vector3(0, 1.5, -l / 2 + 0.9), Kit.mat(Color(0.9, 0.55, 0.1)))
-			Kit.box(b, Vector3(w * 0.9, 0.7, 0.06), Vector3(0, 1.85, -l / 2 + 0.03), glass)
-			Kit.box(b, Vector3(w, 1.5, l - 2.0), Vector3(0, 1.5, 1.0), Kit.mat(Color(0.45, 0.25, 0.15)))
-			Kit.box(b, Vector3(w * 0.9, 0.5, l - 2.3), Vector3(0, 2.4, 1.0), Kit.mat(Color(0.82, 0.7, 0.35)))
-			Kit.text(b, "HORN OK PLEASE", Vector3(0, 1.5, l / 2 + 0.05), 24, Color(1, 0.9, 0.3))
-	var r := 0.45 if h > 2.0 else 0.3
+			Models.truck(b)
+	var big := kind != "car"
+	var r := 0.48 if big else 0.31
 	for sx in [-1, 1]:
-		for sz in [-0.33, 0.33]:
-			Kit.cyl(b, r, r, 0.22, Vector3(sx * (w / 2 - 0.08), r - 0.05, sz * l), dark, Vector3(0, 0, PI / 2))
-		Kit.box(b, Vector3(0.22, 0.14, 0.05), Vector3(sx * w * 0.38, 0.8, -l / 2 - 0.02), lamp)
-		Kit.box(b, Vector3(0.18, 0.16, 0.05), Vector3(sx * w * 0.38, 0.8, l / 2 + 0.02), red)
+		for sz in [-0.31, 0.31]:
+			if big:
+				Models.arch(b, sx * w * 0.5, r, sz * l, r * 1.16)
+			Models.wheel(b, Vector3(sx * (w / 2 - 0.1), r - 0.04, sz * l), r, 0.28 if big else 0.2)
+		if big:
+			Kit.ball(b, 0.12, Vector3(sx * w * 0.38, 0.95, -l / 2), lamp)
+			Kit.box(b, Vector3(0.2, 0.18, 0.05), Vector3(sx * w * 0.4, 0.9, l / 2 + 0.02), red)

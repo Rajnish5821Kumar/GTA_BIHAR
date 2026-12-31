@@ -2,7 +2,7 @@
 
 An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
 
-**Status: version 0.2, playable.** Stylised low-poly graphics. Every model and sound effect is generated in code.
+**Status: version 0.2.2, playable.** Textured, semi-realistic graphics made to run on phones and basic laptops. Models are generated in code.
 
 | Village | Highway |
 |---|---|
@@ -28,6 +28,22 @@ Touch controls appear automatically on touchscreens.
 Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. Release signing keys are not stored in this repository.
 
 **First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
+
+## New in version 0.2.2
+
+- Every character line is spoken in Hindi or Bihari style, with Hindi and English subtitles and lip movement
+- Ramesh Chacha speaks when you walk up to him; people call out as you ride past
+- Motorcycle: kick start, idle, five gears, braking, horn, and different dirt and tarmac sounds
+- Village and Patna soundscapes: birds, dogs, temple bell, children, vendors, traffic, station announcements
+- Volume sliders for master, dialogue, vehicles, surroundings and music
+- Women in sarees and children playing in the village
+
+## New in version 0.2.1
+
+- Photo-based ground, road, brick, plaster and roof textures
+- Rebuilt vehicles, people, cows, houses, temple and Patna buildings; windows light up at night
+- Leafy trees, toddy palms, crops and grass that move in the wind; clouds and river waves
+- Graphics setting in the menu: Low, Medium or High
 
 ## New in version 0.2
 
@@ -66,13 +82,16 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 | `scripts/mission.gd` | Mission 1 |
 | `scripts/business.gd` | Businesses; add more in `LIST` |
 | `scripts/traffic.gd`, `people.gd` | AI vehicles and walkers |
+| `scripts/audio.gd`, `chatter.gd`, `ambience.gd` | Speech, roadside comments, surroundings |
 | `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
 
 Tests: `GODOT=/path/to/godot tests/run.sh`
 
 ## Credits
 
-Character voices are synthetic Hindi speech made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and its `hi_IN-rasa_male` voice, trained on the [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) dataset ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Pitch, speed and volume were adjusted.
+Ground, road, wall, roof and bark textures are based on [ambientCG](https://ambientcg.com) materials (CC0). The other textures were made for this game.
+
+Character voices are AI-generated Hindi speech made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Recorded sound effects are CC0; see [audio/CREDITS.md](audio/CREDITS.md). Hindi text uses Noto Sans Devanagari (SIL Open Font License, `fonts/OFL.txt`).
 
 ## Name
 

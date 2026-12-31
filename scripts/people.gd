@@ -6,6 +6,8 @@ const SHIRTS := [Color(0.9, 0.5, 0.1), Color(0.7, 0.15, 0.3), Color(0.2, 0.45, 0
 
 var player: CharacterBody3D
 var walkers: Array[Dictionary] = []
+var _kids: Array[Node3D] = []
+var _time := 0.0
 
 
 func _ready() -> void:
@@ -19,20 +21,40 @@ func _ready() -> void:
 		_add(Vector2(x, 8.5), Vector2(x + 68, 8.5))
 		_add(Vector2(x + 68, -11.8), Vector2(x, -11.8))
 		_add(Vector2(x, 83), Vector2(x + 68, 83))
+	_add_kids()
+
+
+## Three children chasing each other near the temple.
+func _add_kids() -> void:
+	for k in 3:
+		var h := Human.new()
+		h.child = true
+		h.shirt = [Color(0.8, 0.25, 0.2), Color(0.2, 0.45, 0.7), Color(0.85, 0.7, 0.2)][k]
+		h.trousers = Color(0.2, 0.22, 0.32)
+		add_child(h)
+		_kids.append(h)
 
 
 func _add(a: Vector2, b: Vector2) -> void:
 	var n := walkers.size()
 	var h := Human.new()
 	h.shirt = SHIRTS[n % SHIRTS.size()]
+	h.female = n % 3 == 1
 	h.trousers = Color(0.9, 0.88, 0.8) if n % 3 == 0 else Color(0.25, 0.27, 0.35)
 	var start := a.lerp(b, fposmod(n * 0.37, 1.0))
 	h.position = Vector3(start.x, 0, start.y)
 	add_child(h)
-	walkers.append({"node": h, "a": a, "b": b, "to_b": n % 2 == 0, "pace": 1.1 + fposmod(n * 0.23, 0.6)})
+	walkers.append({"node": h, "female": h.female, "a": a, "b": b, "to_b": n % 2 == 0, "pace": 1.1 + fposmod(n * 0.23, 0.6)})
 
 
 func _physics_process(delta: float) -> void:
+	_time += delta
+	for k in _kids.size():
+		var angle := _time * 0.62 + k * 0.9
+		var ring := 4.0 + sin(_time * 0.5 + k) * 0.7
+		_kids[k].position = Vector3(28 + cos(angle) * ring, 0, 37 + sin(angle) * ring)
+		_kids[k].rotation.y = PI - angle
+		_kids[k].animate(3.4, true, delta)
 	for w in walkers:
 		var h: Node3D = w.node
 		var at := Vector2(h.position.x, h.position.z)

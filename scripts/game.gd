@@ -6,32 +6,17 @@ signal message(text: String, seconds: float)
 signal player_down
 signal save_wanted
 
-const VOICES := {
-	"chacha_job": preload("res://audio/voice/chacha_job.wav"),
-	"chacha_again": preload("res://audio/voice/chacha_again.wav"),
-	"dairy_loaded": preload("res://audio/voice/dairy_loaded.wav"),
-	"gupta_thanks": preload("res://audio/voice/gupta_thanks.wav"),
-	"refuel": preload("res://audio/voice/refuel.wav"),
-	"injured": preload("res://audio/voice/injured.wav"),
-	"milk_spoiled": preload("res://audio/voice/milk_spoiled.wav"),
-	"slow_down": preload("res://audio/voice/slow_down.wav"),
-	"bought": preload("res://audio/voice/bought.wav"),
-	"upgraded": preload("res://audio/voice/upgraded.wav"),
-	"no_money": preload("res://audio/voice/no_money.wav"),
-}
-
-var voice: AudioStreamPlayer
 var money := 150
 var health := 100.0
 var stamina := 100.0
 var owned := {}  # business id -> level
+var quality := 2  # 0 low, 1 medium, 2 high
 var save_path := "user://save.json"  # tests use their own file
 
 
 func _ready() -> void:
-	voice = AudioStreamPlayer.new()
-	voice.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(voice)
+	# Lets every label show Hindi (Devanagari) text on all devices.
+	ThemeDB.get_default_theme().default_font.fallbacks = [load("res://fonts/NotoSansDevanagari.ttf")]
 	_bind("forward", [KEY_W, KEY_UP], JOY_AXIS_LEFT_Y, -1.0)
 	_bind("back", [KEY_S, KEY_DOWN], JOY_AXIS_LEFT_Y, 1.0)
 	_bind("left", [KEY_A, KEY_LEFT], JOY_AXIS_LEFT_X, -1.0)
@@ -84,17 +69,43 @@ func read_save() -> Dictionary:
 	return json.data if json.data.get("version") == 1.0 else {}
 
 
+func load_quality() -> void:
+	var config := ConfigFile.new()
+	var normal := 1 if OS.has_feature("mobile") or OS.has_feature("web") else 2
+	config.load("user://settings.cfg")
+	set_quality(int(config.get_value("graphics", "quality", normal)), false)
+
+
+func set_quality(level: int, remember := true) -> void:
+	quality = clampi(level, 0, 2)
+	var view := get_viewport()
+	view.scaling_3d_scale = [0.6, 0.8, 1.0][quality]
+	view.msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048][quality], true)
+	for sun in get_tree().get_nodes_in_group("sun"):
+		sun.shadow_enabled = quality > 0
+	for patch in get_tree().get_nodes_in_group("grass"):
+		patch.visible = quality > 0
+	if remember:
+		var config := ConfigFile.new()
+		config.load("user://settings.cfg")
+		config.set_value("graphics", "quality", quality)
+		config.save("user://settings.cfg")
+
+
 func add_money(amount: int) -> void:
 	money = maxi(0, money + amount)
 	money_changed.emit(money)
 
 
-## Shows a message. With a voice line, the text stays up until the speech ends.
-func say(text: String, seconds := 4.0, line := "") -> void:
+## Shows a message. A voice line starts together with its text and the text stays up
+## until the speech ends. Passing comments (not story) never interrupt anyone.
+func say(text: String, seconds := 4.0, line := "", from: Node3D = null, story := true) -> void:
 	if line != "":
-		voice.stream = VOICES[line]
-		voice.play()
-		seconds = maxf(seconds, voice.stream.get_length() + 1.0)
+		var length := Audio.speak(line, from, story)
+		if length == 0.0:
+			return
+		seconds = length + 0.6
 	message.emit(text, seconds)
 
 

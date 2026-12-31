@@ -11,6 +11,8 @@ const Hud = preload("res://scripts/hud.gd")
 const Traffic = preload("res://scripts/traffic.gd")
 const People = preload("res://scripts/people.gd")
 const Business = preload("res://scripts/business.gd")
+const Chatter = preload("res://scripts/chatter.gd")
+const Ambience = preload("res://scripts/ambience.gd")
 const Kit = preload("res://scripts/kit.gd")
 const DAY_SECONDS := 1200.0
 
@@ -25,18 +27,19 @@ var hud: CanvasLayer
 var traffic: Node3D
 var people: Node3D
 var business: Node3D
+var chatter: Node
+var ambience: Node3D
 var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: ProceduralSkyMaterial
+var _sky_in := 0.0
 var _fuel_bill := 0.0
 var _refuelling := false
 var _save_in := 20.0
 
 
 func _ready() -> void:
-	if OS.has_feature("web") or OS.has_feature("mobile"):
-		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-		RenderingServer.directional_shadow_atlas_set_size(1024, true)
+	Audio.hush()
 	_lighting()
 	world = World.new()
 	add_child(world)
@@ -46,7 +49,7 @@ func _ready() -> void:
 	bike = _vehicle("bike", World.BIKE_SPOT, -PI / 2)
 	suv = _vehicle("suv", Vector3(796, 0.1, -8.5), -PI / 2)
 	var chacha := Human.new()
-	chacha.shirt = Color(0.95, 0.75, 0.3)
+	chacha.shirt = Color(0.8, 0.62, 0.36)
 	chacha.trousers = Color(0.95, 0.95, 0.92)
 	chacha.position = World.CHACHA
 	chacha.rotation.y = PI / 2
@@ -60,6 +63,7 @@ func _ready() -> void:
 	mission.player = player
 	mission.bike = bike
 	mission.chacha = chacha
+	mission.world = world
 	add_child(mission)
 	traffic = Traffic.new()
 	traffic.player = player
@@ -67,9 +71,18 @@ func _ready() -> void:
 	people = People.new()
 	people.player = player
 	add_child(people)
+	chatter = Chatter.new()
+	chatter.player = player
+	chatter.people = people
+	add_child(chatter)
+	ambience = Ambience.new()
+	ambience.player = player
+	ambience.main = self
+	add_child(ambience)
 	business = Business.new()
 	business.player = player
 	add_child(business)
+	Game.load_quality()
 	hud = Hud.new()
 	hud.business = business
 	hud.load_game = load_game
@@ -98,16 +111,23 @@ func _lighting() -> void:
 	_sun.shadow_enabled = true
 	_sun.directional_shadow_max_distance = 90.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.add_to_group("sun")
 	add_child(_sun)
 	_sky = ProceduralSkyMaterial.new()
+	_sky.sky_cover = Kit.tex("clouds")
 	var sky := Sky.new()
 	sky.sky_material = _sky
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	_env = Environment.new()
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.06
+	_env.adjustment_saturation = 1.02
 	_env.fog_enabled = true
 	_env.fog_density = 0.0012
 	_env.fog_sky_affect = 0.0
@@ -122,17 +142,20 @@ func _update_sky() -> void:
 	var day := smoothstep(-0.12, 0.3, height)
 	var dusk := clampf(1.0 - absf(height) * 3.0, 0.0, 1.0)
 	_sun.rotation = Vector3(-clampf(angle, 0.12, PI - 0.12), 0.6, 0)
-	_sun.light_energy = 0.75 * day
+	_sun.light_energy = 0.86 * day
 	_sun.visible = day > 0.01
 	_sun.light_color = Color(1, 0.96, 0.88).lerp(Color(1, 0.6, 0.35), dusk)
 	var horizon := Color(0.05, 0.06, 0.12).lerp(Color(0.75, 0.82, 0.88), day).lerp(Color(0.95, 0.55, 0.35), dusk * 0.6)
 	_sky.sky_top_color = Color(0.02, 0.03, 0.09).lerp(Color(0.25, 0.48, 0.8), day)
 	_sky.sky_horizon_color = horizon
+	_sky.sky_cover_modulate = Color(0.12, 0.12, 0.17).lerp(Color(0.95, 0.96, 1.0), day).lerp(Color(1.0, 0.6, 0.45), dusk * 0.7)
 	_sky.ground_horizon_color = horizon
 	_sky.ground_bottom_color = horizon.darkened(0.3)
 	_env.fog_light_color = horizon
 	_env.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.8, 0.84, 0.9), day)
 	_env.ambient_light_energy = lerpf(0.4, 0.42, day)
+	for m in world.facades:  # some windows glow after dark
+		m.emission_energy_multiplier = 0.9 * (1.0 - day)
 	for l in world.night_lights:
 		l.visible = day < 0.4
 
@@ -145,7 +168,10 @@ func _process(delta: float) -> void:
 	_save_in -= delta
 	if _save_in <= 0.0:
 		save_game()
-	_update_sky()
+	_sky_in -= delta
+	if _sky_in <= 0.0:  # the sky is costly to redraw, so once a second is enough
+		_sky_in = 1.0
+		_update_sky()
 	hud.clock = "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
 
 
@@ -164,7 +190,7 @@ func _physics_process(delta: float) -> void:
 		if _fuel_bill >= 1.0:
 			Game.add_money(-int(_fuel_bill))
 			_fuel_bill = fmod(_fuel_bill, 1.0)
-		Game.say("Tel bhara ja raha hai...  (Refuelling, Rs 1 per %)", 1.0, "" if was_refuelling else "refuel")
+		Game.say("तेल भरा जा रहा है...  (Refuelling, Rs 1 per %)", 1.0, "" if was_refuelling else "refuel")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -180,7 +206,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _respawn() -> void:
-	mission.fail("Doodh gir gaya!  (The milk was lost!)")
+	mission.fail("Doodh gir gaya!  (The milk was lost!)", "milk_lost")
 	if player.vehicle:
 		player.vehicle.velocity = Vector3.ZERO
 		player.toggle_vehicle()
@@ -193,7 +219,7 @@ func _respawn() -> void:
 	var bill := mini(50, Game.money)
 	Game.add_money(-bill)
 	Game.health = 100.0
-	Game.say("Aap ghayal ho gaye. Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0, "injured")
+	Game.say("आप घायल हो गए थे। Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0, "injured")
 
 
 func save_game() -> void:

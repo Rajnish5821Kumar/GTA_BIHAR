@@ -12,9 +12,11 @@ enum Step { TALK, BIKE, PICKUP, DELIVER, DONE }
 var player: CharacterBody3D
 var bike: CharacterBody3D
 var chacha: Node3D
+var world: Node3D
 var step := Step.TALK
 var time_left := 0.0
 var completed := 0
+var _greeted := false
 var _marker: Node3D
 
 
@@ -54,13 +56,25 @@ func can_talk() -> bool:
 		and player.global_position.distance_to(World.CHACHA) < 3.2
 
 
+## Chacha speaks by himself as soon as the player walks up to him.
+func _greet() -> void:
+	var gap := player.global_position.distance_to(chacha.global_position)
+	if gap > 18.0:
+		_greeted = false
+	if _greeted or gap > 6.0 or player.vehicle or not (step == Step.TALK or step == Step.DONE):
+		return
+	_greeted = true
+	if completed == 0:
+		Game.say("रमेश चाचा: का हो बबुआ! पटना में गुप्ता जी के दूध चाहीं। हमर मोटरसाइकिल ले जा, पैसा मिली!\n(Gupta Ji in Patna needs milk. Take my motorcycle, you'll be paid.)", 8.0, "chacha_job", chacha)
+	else:
+		Game.say("रमेश चाचा: अरे बबुआ, आ गइलऽ! फिर से दूध पहुँचा द, पैसा मिली।\n(You're back! Deliver milk again and you'll be paid.)", 5.0, "chacha_again", chacha)
+
+
 func talk() -> void:
 	if not can_talk():
 		return
-	if completed == 0:
-		Game.say("Chacha: Ka ho babua! Patna mein Gupta Ji ke doodh chaahi. Hamaar motorcycle le ja, paisa mili.\n(Gupta Ji in Patna needs milk. Take my motorcycle, you'll be paid.)", 8.0, "chacha_job")
-	else:
-		Game.say("Chacha: Phir se doodh pahuncha da, babua!\n(Do another milk run!)", 5.0, "chacha_again")
+	_greeted = true
+	Game.say("रमेश चाचा: ठीक बा बबुआ! डेयरी से दूध उठा लिहऽ, आ संभल के जइहऽ।\n(Good! Collect the milk from the dairy, and ride safely.)", 5.0, "chacha_yes", chacha)
 	step = Step.BIKE
 	# If the bike was left far away, bring it back for the job.
 	if bike.global_position.distance_to(World.CHACHA) > 60.0:
@@ -68,6 +82,7 @@ func talk() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_greet()
 	_animate_chacha(delta)
 	_marker.global_position = target()
 	_marker.visible = step == Step.PICKUP or step == Step.DELIVER
@@ -80,18 +95,18 @@ func _physics_process(delta: float) -> void:
 				step = Step.DELIVER
 				time_left = TIME_LIMIT
 				bike.cargo.visible = true
-				Game.say("Doodh load ho gaya! Highway se seedha Patna.\n(Milk loaded! Straight down the highway to Patna.)", 5.0, "dairy_loaded")
+				Game.say("दूध लोड हो गया! हाईवे से सीधा पटना।\n(Milk loaded! Straight down the highway to Patna.)", 5.0, "dairy_loaded", world.speakers.dairy)
 		Step.DELIVER:
 			time_left -= delta
 			if _bike_stopped_at(World.CHAI_SHOP):
 				_finish()
 			elif time_left <= 0.0:
-				fail("Doodh phat gaya! Dairy se phir le aao.\n(The milk spoiled! Collect more from the dairy.)", "milk_spoiled")
+				fail("दूध फट गया! डेयरी से फिर ले आओ।\n(The milk spoiled! Collect more from the dairy.)", "milk_spoiled")
 
 
 ## Chacha turns to the player and moves his hands while his voice plays.
 func _animate_chacha(delta: float) -> void:
-	var talking: bool = Game.voice.playing and Game.voice.stream in [Game.VOICES.chacha_job, Game.VOICES.chacha_again]
+	var talking: bool = Audio.is_speaking() and Audio.speaker == chacha
 	var smooth := 1.0 - exp(-8.0 * delta)
 	var wave := 0.0
 	if talking:
@@ -115,7 +130,7 @@ func _finish() -> void:
 	completed += 1
 	Game.add_money(reward)
 	Game.save_wanted.emit()
-	Game.say("MISSION PASSED   +Rs %d\nGupta Ji: Bahut badhiya! Saamne khadi gaadi bhi chala ke dekho.\n(Well done! Try the SUV parked nearby.)" % reward, 8.0, "gupta_thanks")
+	Game.say("MISSION PASSED   +Rs %d\nगुप्ता जी: बहुत बढ़िया! सामने खड़ी गाड़ी भी चला के देखो।\n(Well done! Try the SUV parked nearby.)" % reward, 8.0, "gupta_thanks", world.speakers.gupta)
 
 
 func _bike_stopped_at(place: Vector3) -> bool:

@@ -4,6 +4,7 @@ extends CanvasLayer
 const Minimap = preload("res://scripts/minimap.gd")
 const Touch = preload("res://scripts/touch.gd")
 const HELP := "W A S D  move / drive      Mouse  look      Shift  run      Space  jump / handbrake\nE  talk / buy      F  enter or leave vehicle      V  camera      L  lights      H  horn      Esc  pause"
+const QUALITY := ["Graphics: Low (fast)", "Graphics: Medium", "Graphics: High"]
 const TOUCH_HELP := "Left stick  move / drive      Drag right side  look\nTALK / BUY  near Chacha or a business      RIDE  enter or leave vehicle      II  pause"
 
 var world: Node3D
@@ -19,6 +20,9 @@ var _play: Control
 var _menu: Control
 var _start_button: Button
 var _new_button: Button
+var _quality_button: Button
+var _main_page: Control
+var _sound_page: Control
 var _new_sure := false
 var _has_save := false
 var _touch: Control
@@ -118,16 +122,53 @@ func _build_menu() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	center.add_child(col)
+	_main_page = col
+	_build_sound_page(center)
 	_menu_text(col, "GTA BIHAR", 84, Color(1, 0.7, 0.15))
 	_menu_text(col, "Gaon ke ladke se Bihar ke sabse bade businessman tak", 24, Color.WHITE)
 	_has_save = not Game.read_save().is_empty()
 	_start_button = _menu_button(col, "Start Game", _start)
 	_new_button = _menu_button(col, "New Game", _new_game)
-	_menu_button(col, "Fullscreen", _toggle_fullscreen)
+	_quality_button = _menu_button(col, "", _next_quality)
+	_quality_button.text = QUALITY[Game.quality]
+	if not OS.has_feature("mobile"):
+		_menu_button(col, "Fullscreen", _toggle_fullscreen)
+	_menu_button(col, "Sound", _show_sound.bind(true))
 	if not OS.has_feature("web"):
 		_menu_button(col, "Quit", func() -> void: get_tree().quit())
 	_menu_text(col, TOUCH_HELP if DisplayServer.is_touchscreen_available() else HELP, 17, Color(0.85, 0.88, 0.85))
-	_menu_text(col, "Version 0.2   |   Voices: Piper + AI4Bharat Rasa (CC BY 4.0), modified", 14, Color(0.7, 0.7, 0.7))
+	_menu_text(col, "Version 0.2.2   |   Voices: Kokoro-82M (AI generated)", 14, Color(0.7, 0.7, 0.7))
+
+
+func _build_sound_page(center: Control) -> void:
+	_sound_page = VBoxContainer.new()
+	_sound_page.add_theme_constant_override("separation", 16)
+	center.add_child(_sound_page)
+	_menu_text(_sound_page, "Sound", 48, Color(1, 0.7, 0.15))
+	for item in [["Master volume", "Master"], ["Dialogue", "Voice"], ["Vehicles", "Vehicle"], ["Surroundings", "Ambience"], ["Music", "Music"]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		_sound_page.add_child(row)
+		var name_label := Label.new()
+		name_label.text = item[0]
+		name_label.custom_minimum_size = Vector2(190, 44)
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", 22)
+		row.add_child(name_label)
+		var slider := HSlider.new()
+		slider.max_value = 1.0
+		slider.step = 0.05
+		slider.value = Audio.volumes[item[1]]
+		slider.custom_minimum_size = Vector2(340, 44)
+		slider.value_changed.connect(func(value: float) -> void: Audio.set_volume(item[1], value))
+		row.add_child(slider)
+	_menu_button(_sound_page, "Back", _show_sound.bind(false))
+	_sound_page.visible = false
+
+
+func _show_sound(on: bool) -> void:
+	_sound_page.visible = on
+	_main_page.visible = not on
 
 
 func _menu_text(parent: Control, words: String, size: int, color: Color) -> void:
@@ -164,18 +205,25 @@ func _new_game() -> void:
 	resume()
 
 
+func _next_quality() -> void:
+	Game.set_quality((Game.quality + 1) % 3)
+	_quality_button.text = QUALITY[Game.quality]
+
+
 func _toggle_fullscreen() -> void:
 	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _open_menu() -> void:
+	_show_sound(false)
 	save_game.call()
 	get_tree().paused = true
 	_menu.visible = true
 	_play.visible = false
 	_touch.release()
 	_start_button.text = "Continue" if started or _has_save else "Start Game"
+	_quality_button.text = QUALITY[Game.quality]
 	_new_button.visible = _has_save and not started
 	_start_button.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

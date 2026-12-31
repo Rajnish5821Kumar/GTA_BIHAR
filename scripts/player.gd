@@ -83,7 +83,7 @@ func toggle_vehicle() -> void:
 
 func _leave() -> void:
 	if vehicle.velocity.length() > 5.0:
-		Game.say("Pehle gaadi dheere karo! (Slow down first)", 2.0, "slow_down")
+		Game.say("पहले गाड़ी धीरे करो!  (Slow down first)", 2.0, "slow_down")
 		return
 	var v := vehicle
 	var spot := exit_spot(v)

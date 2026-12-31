@@ -72,12 +72,12 @@ func interact() -> void:
 	var price := next_price(id)
 	if Game.money < price:
 		_asked = ""
-		Game.say("Paisa kam hai babua! Rs %d aur chaahiye.\n(Not enough money.)" % (price - Game.money), 4.0, "no_money")
+		Game.say("पैसा कम है बबुआ! Rs %d aur chaahiye.\n(Not enough money.)" % (price - Game.money), 4.0, "no_money")
 		return
 	if _asked != id or Time.get_ticks_msec() - _asked_at > 6000:
 		_asked = id
 		_asked_at = Time.get_ticks_msec()
-		Game.say("%s ke liye Rs %d? Pakka karne ke liye phir dabao.\n(Press again to confirm.)" % [LIST[id].title, price], 6.0)
+		Game.say("%s ke liye Rs %d? Pakka karne ke liye phir dabao.\n(Press again to confirm.)" % [LIST[id].title, price], 6.0, "confirm")
 		return
 	_asked = ""
 	var is_new := level(id) == 0
@@ -85,7 +85,7 @@ func interact() -> void:
 	Game.owned[id] = level(id) + 1
 	refresh()
 	if is_new:
-		Game.say("Badhai ho! %s ab tohaar ho gail.\n(It's yours! It earns Rs %d every game hour.)" % [LIST[id].title, LIST[id].income], 6.0, "bought")
+		Game.say("बधाई हो! अब %s तोहार हो गइल।\n(It's yours! It earns Rs %d every game hour.)" % [LIST[id].title, LIST[id].income], 6.0, "bought")
 	else:
 		Game.say("%s ab Level %d!\n(Upgraded. Income is now Rs %d per game hour.)" % [LIST[id].title, level(id), LIST[id].income * level(id)], 6.0, "upgraded")
 	Game.save_wanted.emit()

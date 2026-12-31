@@ -28,7 +28,34 @@ func _ready() -> void:
 	place(main.suv, Vector3(820, 0.1, 205), PI, PI + 0.4)
 	main.hud._touch.visible = true
 	await shot("ghat")
+	main.hud._touch.visible = false
+	main.hour = 9.0
+	main.hud._play.visible = false
+	place(main.bike, Vector3(300, 0.1, 5), -PI / 2, 0.0)
+	await close("near_bike", Vector3(302.5, 1.6, 2.6), Vector3(300, 0.8, 5))
+	place(main.suv, Vector3(300, 0.1, -3), -PI / 2, 0.0)
+	await close("near_suv", Vector3(304.5, 1.9, 1.0), Vector3(300, 0.8, -3))
+	await close("near_suv_back", Vector3(295.5, 1.9, 0.5), Vector3(300, 0.8, -3))
+	main.player.toggle_vehicle()
+	main.player.global_position = Vector3(-14, 0.1, -9)
+	main.player.body.rotation.y = 0.4
+	await close("near_player", Vector3(-15, 1.5, -11.2), Vector3(-14, 1.05, -9))
+	await close("near_chacha", Vector3(3.4, 1.6, -6.6), Vector3(2, 1.2, -8.5))
+	await close("near_house", Vector3(-28, 2.2, 2), Vector3(-20, 1.6, -15))
 	get_tree().quit()
+
+
+func close(title: String, from: Vector3, at: Vector3) -> void:
+	var cam := Camera3D.new()
+	cam.fov = 50
+	add_child(cam)
+	cam.look_at_from_position(from, at)
+	cam.make_current()
+	await get_tree().create_timer(0.35).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg("user://%s.jpg" % title, 0.9)
+	print("saved ", ProjectSettings.globalize_path("user://%s.jpg" % title))
+	cam.free()
 
 
 func place(v: CharacterBody3D, pos: Vector3, yaw: float, look: float) -> void:
@@ -42,7 +69,7 @@ func place(v: CharacterBody3D, pos: Vector3, yaw: float, look: float) -> void:
 
 
 func shot(title: String) -> void:
-	await get_tree().create_timer(0.8).timeout
+	await get_tree().create_timer(1.6 if title == "night" else 0.8).timeout
 	var from := Time.get_ticks_usec()
 	var count := Engine.get_frames_drawn()
 	await get_tree().create_timer(1.5).timeout

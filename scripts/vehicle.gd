@@ -2,16 +2,17 @@ extends CharacterBody3D
 ## Arcade vehicle used for both the motorcycle and the SUV. Forward is -Z.
 
 const Kit = preload("res://scripts/kit.gd")
+const Models = preload("res://scripts/models.gd")
 const SPECS := {
 	"bike": {
 		"title": "Raftaar 150", "open": true, "width": 0.8, "length": 2.1, "height": 1.1,
 		"top": 27.0, "accel": 8.0, "brake": 16.0, "wheelbase": 1.4, "grip": 9.0,
-		"seat": Vector3(0, 0.08, 0.25), "burn": 0.010, "pitch": 1.3,
+		"seat": Vector3(0, 0.08, 0.25), "burn": 0.010,
 	},
 	"suv": {
 		"title": "Bihari Bison 4x4", "open": false, "width": 1.95, "length": 4.6, "height": 1.8,
 		"top": 38.0, "accel": 7.0, "brake": 18.0, "wheelbase": 2.8, "grip": 7.0,
-		"seat": Vector3(-0.4, 0.3, 0.1), "burn": 0.016, "pitch": 0.7,
+		"seat": Vector3(-0.4, 0.3, 0.1), "burn": 0.016,
 	},
 }
 
@@ -27,7 +28,16 @@ var _wheels: Array[Node3D] = []
 var _front: Array[Node3D] = []
 var _lamps: Array[SpotLight3D] = []
 var _brake_mat: StandardMaterial3D
-var _engine: AudioStreamPlayer3D
+var gear := 0
+var _starter: AudioStreamPlayer3D
+var _idle: AudioStreamPlayer3D
+var _run: AudioStreamPlayer3D
+var _road: AudioStreamPlayer3D
+var _squeal: AudioStreamPlayer3D
+var _shift: AudioStreamPlayer3D
+var _surface := ""
+var _since_start := 0.0
+var _shift_dip := 0.0
 var _horn: AudioStreamPlayer3D
 var _last_speed := 0.0
 
@@ -42,6 +52,7 @@ func _ready() -> void:
 	col.position.y = spec.height / 2.0 + 0.075
 	add_child(col)
 	_visual = Node3D.new()
+	_visual.position.y = 0.075  # tyres rest on the road surface
 	add_child(_visual)
 	_brake_mat = StandardMaterial3D.new()
 	_brake_mat.albedo_color = Color(0.6, 0.05, 0.05)
@@ -50,8 +61,10 @@ func _ready() -> void:
 		_build_bike()
 	else:
 		_build_suv()
-	_engine = _sound(_tone(62.0, true), -14.0)
-	_horn = _sound(_tone(410.0, false), -6.0)
+	Kit.merge(_visual)
+	for w in _wheels:
+		Kit.merge(w)
+	_build_sounds()
 
 
 func speed() -> float:
@@ -136,50 +149,80 @@ func _animate(fwd_speed: float, braking: bool, delta: float) -> void:
 	for f in _front:
 		f.rotation.y = _steer
 	_brake_mat.emission_enabled = braking
-	if driver and not _engine.playing:
-		_engine.play()
-	elif not driver and _engine.playing:
-		_engine.stop()
-	_engine.pitch_scale = spec.pitch * (0.8 + absf(fwd_speed) / spec.top * 1.8)
-	if driver and Input.is_action_pressed("horn"):
+	_update_sounds(fwd_speed, braking, delta)
+
+
+# --- Sound -----------------------------------------------------------------
+
+func _build_sounds() -> void:
+	var bike: bool = spec.open
+	_starter = Audio.emitter(self, Audio.sfx("bike_start"), "Vehicle", 60.0, 2.0)
+	_idle = Audio.emitter(self, Audio.sfx("bike_idle" if bike else "truck_idle", true), "Vehicle", 60.0)
+	_run = Audio.emitter(self, Audio.sfx("bike_run" if bike else "car_run", true), "Vehicle", 90.0)
+	_road = Audio.emitter(self, Audio.sfx("road_dirt", true), "Vehicle", 40.0)
+	_squeal = Audio.emitter(self, Audio.sfx("brake", true), "Vehicle", 60.0)
+	_shift = Audio.emitter(self, Audio.sfx("gear"), "Vehicle", 30.0, -2.0)
+	_horn = Audio.emitter(self, Audio.sfx("horn_bike" if bike else "carhorn_1", true), "Vehicle", 120.0, 0.0, 9.0)
+
+
+func is_on_dirt() -> bool:
+	var p := global_position
+	return p.x < 90.0 or (p.x < 632.0 and absf(p.z) > 6.0)
+
+
+func _update_sounds(fwd_speed: float, braking: bool, delta: float) -> void:
+	if driver == null:
+		if _idle.playing:
+			for p: AudioStreamPlayer3D in [_starter, _idle, _run, _road, _squeal, _horn]:
+				p.stop()
+			gear = 0
+		return
+	var pace := absf(fwd_speed)
+	if not _idle.playing:  # just got on: kick start, then idle
+		_starter.play()
+		_since_start = 0.0
+		for p: AudioStreamPlayer3D in [_idle, _run, _road, _squeal]:
+			p.volume_db = -60.0
+			p.play()
+		_road.stream_paused = false
+	_since_start += delta
+	# Five gears; the engine note climbs in each gear and drops at every change.
+	var step: float = spec.top / 5.2
+	var wanted := clampi(int(pace / step) + 1, 1, 5)
+	if wanted > gear or pace < (gear - 1) * step - 1.5:
+		if gear > 0 and wanted != gear:
+			_shift.play()
+			_shift_dip = 1.0
+		gear = wanted
+	_shift_dip = move_toward(_shift_dip, 0.0, delta * 5.0)
+	var revs := clampf((pace - (gear - 1) * step) / step, 0.0, 1.0)
+	if gear > 1:
+		revs = 0.35 + revs * 0.65
+	var load_on := Input.get_action_strength("forward")
+	var warm := clampf((_since_start - 0.9) * 2.5, 0.0, 1.0)
+	var smooth := 1.0 - exp(-9.0 * delta)
+	_run.pitch_scale = lerpf(_run.pitch_scale, 0.62 + revs * 0.75 + gear * 0.03, smooth)
+	_idle.pitch_scale = lerpf(_idle.pitch_scale, 1.0 + revs * 0.6, smooth)
+	var drive := clampf(pace / 5.0, 0.0, 1.0)
+	_fade(_run, warm * maxf(drive, load_on * 0.6) * (0.55 + 0.35 * load_on) * (1.0 - _shift_dip * 0.7), smooth)
+	_fade(_idle, warm * (1.0 - drive * 0.8) * 0.8, smooth)
+	var surface := "road_dirt" if is_on_dirt() else "road_tar"
+	if surface != _surface:
+		_surface = surface
+		_road.stream = Audio.sfx(surface, true)
+		_road.play()
+	_road.pitch_scale = 0.8 + clampf(pace / spec.top, 0.0, 1.0) * 0.5
+	_fade(_road, clampf(pace / 14.0, 0.0, 1.0) * 0.55, smooth)
+	_fade(_squeal, 0.6 * clampf((pace - 5.0) / 10.0, 0.0, 1.0) if braking else 0.0, 1.0 - exp(-20.0 * delta))
+	if Input.is_action_pressed("horn"):
 		if not _horn.playing:
 			_horn.play()
 	elif _horn.playing:
 		_horn.stop()
 
 
-# --- Sound -----------------------------------------------------------------
-
-func _sound(stream: AudioStream, db: float) -> AudioStreamPlayer3D:
-	var p := AudioStreamPlayer3D.new()
-	p.stream = stream
-	p.volume_db = db
-	p.unit_size = 8.0
-	p.max_distance = 80.0
-	add_child(p)
-	return p
-
-
-## One second of looping tone made in code, so there are no audio files to license.
-func _tone(hz: float, rough: bool) -> AudioStreamWAV:
-	var rate := 22050
-	var data := PackedByteArray()
-	data.resize(rate * 2)
-	for i in rate:
-		var t := float(i) / rate
-		var v := fposmod(t * hz, 1.0) * 2.0 - 1.0
-		if rough:
-			v = v * 0.5 + sin(t * TAU * hz * 0.5) * 0.4
-		else:
-			v = signf(v) * 0.3 + signf(sin(t * TAU * 520.0)) * 0.3
-		data.encode_s16(i * 2, int(clampf(v, -1, 1) * 15000))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = rate
-	return wav
+func _fade(p: AudioStreamPlayer3D, level: float, smooth: float) -> void:
+	p.volume_db = linear_to_db(maxf(0.0005, lerpf(db_to_linear(p.volume_db), level, smooth)))
 
 
 # --- Models ----------------------------------------------------------------
@@ -192,10 +235,7 @@ func _wheel(pos: Vector3, radius: float, width: float, steers: bool) -> void:
 		_front.append(pivot)
 	var spin := Node3D.new()
 	pivot.add_child(spin)
-	var flat := Vector3(0, 0, PI / 2)
-	Kit.cyl(spin, radius, radius, width, Vector3.ZERO, Kit.mat(Color(0.07, 0.07, 0.07)), flat)
-	Kit.cyl(spin, radius * 0.6, radius * 0.6, width + 0.02, Vector3.ZERO, Kit.mat(Color(0.7, 0.7, 0.72), 0.3, 0.8), flat)
-	Kit.box(spin, Vector3(width + 0.04, radius * 1.1, 0.06), Vector3.ZERO, Kit.mat(Color(0.2, 0.2, 0.22)))
+	Models.wheel(spin, Vector3.ZERO, radius, width, spec.open)
 	_wheels.append(spin)
 
 
@@ -213,52 +253,53 @@ func _lamp(pos: Vector3) -> void:
 
 
 func _build_bike() -> void:
-	var paint := Kit.mat(Color(0.7, 0.08, 0.08), 0.25, 0.3)
-	var dark := Kit.mat(Color(0.12, 0.12, 0.13), 0.6)
-	var steel := Kit.mat(Color(0.7, 0.7, 0.72), 0.25, 0.8)
-	_wheel(Vector3(0, 0.34, -0.72), 0.34, 0.12, true)
-	_wheel(Vector3(0, 0.34, 0.7), 0.34, 0.14, false)
-	Kit.box(_visual, Vector3(0.28, 0.35, 0.5), Vector3(0, 0.45, -0.02), steel)
-	Kit.box(_visual, Vector3(0.3, 0.26, 0.6), Vector3(0, 0.84, -0.2), paint)
-	Kit.box(_visual, Vector3(0.28, 0.12, 0.85), Vector3(0, 0.82, 0.45), dark)
-	Kit.box(_visual, Vector3(0.18, 0.06, 0.6), Vector3(0, 0.72, 0.72), paint)
-	Kit.box(_visual, Vector3(0.16, 0.06, 0.5), Vector3(0, 0.71, -0.72), paint)
-	for x in [-0.1, 0.1]:
-		Kit.cyl(_visual, 0.025, 0.025, 0.8, Vector3(x, 0.68, -0.62), steel, Vector3(0.3, 0, 0))
-	Kit.cyl(_visual, 0.02, 0.02, 0.75, Vector3(0, 1.08, -0.45), dark, Vector3(0, 0, PI / 2))
-	Kit.cyl(_visual, 0.05, 0.06, 0.8, Vector3(0.2, 0.36, 0.5), steel, Vector3(PI / 2, 0, 0))
-	Kit.box(_visual, Vector3(0.14, 0.08, 0.05), Vector3(0, 0.78, 1.04), _brake_mat)
+	var paint := Models.paint(Color(0.5, 0.03, 0.03))
+	var dark := Kit.mat(Color(0.06, 0.06, 0.065), 0.65)
+	var steel := Kit.mat(Color(0.7, 0.7, 0.72), 0.2, 0.85)
+	_wheel(Vector3(0, 0.34, -0.72), 0.34, 0.1, true)
+	_wheel(Vector3(0, 0.34, 0.7), 0.34, 0.12, false)
+	# Tank, seat, side panels, tail and mudguards.
+	Kit.hull(_visual, [[-0.46, 0.06, 0.82, 0.9, 0.9], [-0.36, 0.14, 0.76, 1.0, 0.8], [-0.15, 0.17, 0.75, 1.02, 0.8], [0.08, 0.11, 0.76, 0.9, 0.7], [0.14, 0.07, 0.77, 0.86, 0.7]], paint)
+	Kit.hull(_visual, [[0.04, 0.09, 0.77, 0.87, 0.7], [0.3, 0.14, 0.77, 0.87, 0.7], [0.75, 0.13, 0.8, 0.92, 0.7], [0.9, 0.08, 0.83, 0.91, 0.8]], dark)
+	Kit.hull(_visual, [[0.12, 0.1, 0.55, 0.78, 0.5], [0.4, 0.12, 0.58, 0.8, 0.5], [0.98, 0.05, 0.76, 0.85, 0.7]], paint)
+	Kit.hull(_visual, [[-0.98, 0.06, 0.62, 0.66, 0.6], [-0.72, 0.07, 0.7, 0.735, 0.6], [-0.45, 0.06, 0.62, 0.66, 0.6]], paint)
+	Kit.hull(_visual, [[0.45, 0.07, 0.68, 0.72, 0.6], [0.72, 0.08, 0.7, 0.735, 0.6], [1.05, 0.07, 0.52, 0.57, 0.6]], dark)
+	# Engine with cooling fins, frame tubes, exhaust.
+	Kit.hull(_visual, [[-0.22, 0.09, 0.26, 0.45, 0.5], [0.18, 0.13, 0.26, 0.48, 0.5]], steel)
+	for k in 6:
+		Kit.box(_visual, Vector3(0.2, 0.018, 0.2), Vector3(0, 0.49 + k * 0.038, -0.08), steel, Vector3(-0.2, 0, 0))
+	Kit.cyl(_visual, 0.022, 0.022, 0.68, Vector3(0, 0.55, -0.32), dark, Vector3(-0.45, 0, 0))
+	for x in [-0.09, 0.09]:
+		Kit.cyl(_visual, 0.022, 0.026, 0.82, Vector3(x, 0.68, -0.6), steel, Vector3(0.32, 0, 0))
+		Kit.cyl(_visual, 0.018, 0.018, 0.62, Vector3(x, 0.36, 0.42), dark, Vector3(PI / 2 - 0.05, 0, 0))
+		Kit.cyl(_visual, 0.03, 0.03, 0.36, Vector3(x * 1.3, 0.58, 0.6), steel, Vector3(0.3, 0, 0))
+	Kit.cyl(_visual, 0.045, 0.055, 0.7, Vector3(0.17, 0.36, 0.62), steel, Vector3(PI / 2 + 0.12, 0, 0))
+	Kit.cyl(_visual, 0.022, 0.022, 0.5, Vector3(0.12, 0.3, 0.05), steel, Vector3(PI / 2, 0, 0))
+	# Handlebar, mirrors, instruments.
+	Kit.cyl(_visual, 0.014, 0.014, 0.7, Vector3(0, 1.08, -0.42), dark, Vector3(0, 0, PI / 2))
+	Kit.cyl(_visual, 0.05, 0.05, 0.05, Vector3(0, 1.06, -0.5), dark, Vector3(0.6, 0, 0))
+	for x in [-0.32, 0.32]:
+		Kit.cyl(_visual, 0.02, 0.02, 0.13, Vector3(x, 1.08, -0.42), dark, Vector3(0, 0, PI / 2))
+		Kit.cyl(_visual, 0.006, 0.006, 0.2, Vector3(x * 0.8, 1.17, -0.44), dark, Vector3(0, 0, -x))
+		Kit.ball(_visual, 0.05, Vector3(x * 0.92, 1.27, -0.44), dark)
+	Kit.box(_visual, Vector3(0.12, 0.07, 0.05), Vector3(0, 0.82, 1.0), _brake_mat)
+	Kit.box(_visual, Vector3(0.2, 0.12, 0.015), Vector3(0, 0.66, 1.06), Kit.mat(Color(0.93, 0.93, 0.88)))
 	_lamp(Vector3(0, 0.95, -0.66))
 	cargo = Node3D.new()
 	_visual.add_child(cargo)
 	for x in [-0.32, 0.32]:
-		Kit.cyl(cargo, 0.12, 0.17, 0.5, Vector3(x, 0.65, 0.72), steel)
+		Kit.tower(cargo, [[0.36, 0.15, 0.15, 0, 1], [0.7, 0.16, 0.16, 0, 1], [0.82, 0.09, 0.09, 0, 1], [0.9, 0.1, 0.1, 0, 1]], steel, Vector3(x, 0, 0.7))
 	cargo.visible = false
 
 
 func _build_suv() -> void:
-	var paint := Kit.mat(Color(0.93, 0.93, 0.92), 0.25, 0.3)
-	var glass := Kit.mat(Color(0.08, 0.11, 0.14), 0.1, 0.4)
-	var dark := Kit.mat(Color(0.12, 0.12, 0.13), 0.6)
-	Kit.box(_visual, Vector3(1.85, 0.65, 4.4), Vector3(0, 0.82, 0), paint)
-	Kit.box(_visual, Vector3(1.7, 0.62, 2.75), Vector3(0, 1.45, 0.6), glass)
-	Kit.box(_visual, Vector3(1.72, 0.1, 2.7), Vector3(0, 1.8, 0.62), paint)
+	Models.car(_visual, 4.5, 1.86, 1.86, Models.paint(Color(0.5, 0.52, 0.54)), _brake_mat, true)
+	var dark := Kit.mat(Color(0.07, 0.07, 0.075), 0.7)
+	for x in [-0.62, 0.62]:  # roof rails
+		Kit.cyl(_visual, 0.025, 0.025, 1.9, Vector3(x, 1.92, 0.75), dark, Vector3(PI / 2, 0, 0))
+	Kit.text(_visual, "BR 01 GB 0001", Vector3(0, 0.54, 2.385), 7, Color.BLACK).outline_size = 0
 	for x in [-0.84, 0.84]:
-		for z in [-0.72, 0.45, 1.9]:
-			Kit.box(_visual, Vector3(0.08, 0.64, 0.12), Vector3(x, 1.45, z), paint)
-		Kit.box(_visual, Vector3(0.05, 0.06, 2.4), Vector3(x * 0.9, 1.9, 0.62), dark)
-		Kit.box(_visual, Vector3(0.25, 0.14, 0.12), Vector3(x * 1.25, 1.25, -0.6), dark)
-		Kit.box(_visual, Vector3(0.2, 0.4, 0.06), Vector3(x * 0.95, 0.95, 2.21), _brake_mat)
-		Kit.box(_visual, Vector3(0.2, 0.1, 2.0), Vector3(x * 1.1, 0.42, 0), dark)
-	Kit.box(_visual, Vector3(1.0, 0.35, 0.06), Vector3(0, 0.88, -2.21), dark)
-	for k in 5:
-		Kit.box(_visual, Vector3(0.05, 0.3, 0.04), Vector3(-0.36 + k * 0.18, 0.88, -2.25), Kit.mat(Color(0.8, 0.8, 0.82), 0.2, 0.8))
-	Kit.box(_visual, Vector3(1.9, 0.22, 0.25), Vector3(0, 0.5, -2.25), dark)
-	Kit.box(_visual, Vector3(1.9, 0.22, 0.25), Vector3(0, 0.5, 2.22), dark)
-	Kit.box(_visual, Vector3(0.6, 0.15, 0.03), Vector3(0, 0.62, 2.36), Kit.mat(Color(0.95, 0.95, 0.9)))
-	Kit.text(_visual, "BR 01 GB 0001", Vector3(0, 0.62, 2.39), 8, Color.BLACK).outline_size = 0
-	for x in [-0.82, 0.82]:
-		_wheel(Vector3(x, 0.38, -1.4), 0.38, 0.26, true)
-		_wheel(Vector3(x, 0.38, 1.4), 0.38, 0.26, false)
-	_lamp(Vector3(-0.7, 0.92, -2.2))
-	_lamp(Vector3(0.7, 0.92, -2.2))
+		_wheel(Vector3(x, 0.38, -1.4), 0.38, 0.25, true)
+		_wheel(Vector3(x, 0.38, 1.4), 0.38, 0.25, false)
+	_lamp(Vector3(-0.65, 0.92, -2.2))
+	_lamp(Vector3(0.65, 0.92, -2.2))
