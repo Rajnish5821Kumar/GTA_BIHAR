@@ -4,6 +4,7 @@ extends CanvasLayer
 const Minimap = preload("res://scripts/minimap.gd")
 const Touch = preload("res://scripts/touch.gd")
 const HELP := "W A S D  move / drive      Mouse  look      Shift  run      Space  jump / handbrake\nE  talk      F  enter or leave vehicle      V  camera      L  lights      H  horn      Esc  pause"
+const TOUCH_HELP := "Left stick  move / drive      Drag right side  look\nTALK  near Chacha      RIDE  enter or leave vehicle      II  pause"
 
 var world: Node3D
 var player: CharacterBody3D
@@ -24,6 +25,7 @@ var _speed: Label
 var _health: ProgressBar
 var _stamina: ProgressBar
 var _speech_left := 0.0
+var _had_mouse := false
 
 
 func _ready() -> void:
@@ -113,8 +115,9 @@ func _build_menu() -> void:
 	_menu_text(col, "Gaon ke ladke se Bihar ke sabse bade businessman tak", 24, Color.WHITE)
 	_start_button = _menu_button(col, "Start Game", resume)
 	_menu_button(col, "Fullscreen", _toggle_fullscreen)
-	_menu_button(col, "Quit", func() -> void: get_tree().quit())
-	_menu_text(col, HELP, 17, Color(0.85, 0.88, 0.85))
+	if not OS.has_feature("web"):
+		_menu_button(col, "Quit", func() -> void: get_tree().quit())
+	_menu_text(col, TOUCH_HELP if DisplayServer.is_touchscreen_available() else HELP, 17, Color(0.85, 0.88, 0.85))
 	_menu_text(col, "Version 0.1", 14, Color(0.7, 0.7, 0.7))
 
 
@@ -163,6 +166,10 @@ func resume() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Browsers only allow mouse capture after a click, so clicking the game grabs it.
+	if event is InputEventMouseButton and event.pressed and not get_tree().paused \
+			and not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event.is_action_pressed("pause"):
 		if _menu.visible and started:
 			resume()
@@ -186,6 +193,13 @@ func _refresh_money() -> void:
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
+		_had_mouse = false
+		return
+	# In a browser, Esc releases the mouse without sending a key press.
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_had_mouse = true
+	elif _had_mouse and OS.has_feature("web"):
+		_open_menu()
 		return
 	_speech_left -= delta
 	_speech.visible = _speech_left > 0.0

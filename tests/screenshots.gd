@@ -7,6 +7,7 @@ var main: Node3D
 
 func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
 	await shot("menu")
 	main.hud.resume()

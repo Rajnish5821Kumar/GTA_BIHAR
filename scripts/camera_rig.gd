@@ -11,6 +11,7 @@ var _idle := 10.0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS  # keeps the view right behind the menu
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_arm = SpringArm3D.new()
 	var probe := SphereShape3D.new()

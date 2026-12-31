@@ -27,6 +27,10 @@ static func mesh(parent: Node3D, shape: Mesh, pos: Vector3, material: Material, 
 	node.material_override = material
 	node.position = pos
 	node.rotation = rot
+	# Hide small details far away; this keeps phones and browsers fast.
+	var extent := shape.get_aabb().size.length()
+	if extent < 4.0:
+		node.visibility_range_end = 40.0 + extent * 25.0
 	parent.add_child(node)
 	return node
 

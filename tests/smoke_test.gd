@@ -14,9 +14,11 @@ func _ready() -> void:
 			get_tree().quit(1)
 			return
 	main = load("res://scenes/main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
 	await frames(5)
 	check(get_tree().paused, "menu pauses the game at start")
+	check(main.rig.camera.global_position.y > 1.0, "camera is above ground behind the menu")
 	main.hud.resume()
 	await frames(30)
 	var args := OS.get_cmdline_user_args()

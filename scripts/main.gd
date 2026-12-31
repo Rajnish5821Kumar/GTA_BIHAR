@@ -26,6 +26,9 @@ var _fuel_bill := 0.0
 
 
 func _ready() -> void:
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		RenderingServer.directional_shadow_atlas_set_size(1024, true)
 	_lighting()
 	world = World.new()
 	add_child(world)
