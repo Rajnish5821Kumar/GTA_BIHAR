@@ -83,10 +83,10 @@ func toggle_vehicle() -> void:
 
 func _leave() -> void:
 	if vehicle.velocity.length() > 5.0:
-		Game.say("Pehle gaadi dheere karo! (Slow down first)", 2.0)
+		Game.say("Pehle gaadi dheere karo! (Slow down first)", 2.0, "slow_down")
 		return
 	var v := vehicle
-	var spot := _exit_spot(v)
+	var spot := exit_spot(v)
 	v.driver = null
 	vehicle = null
 	global_transform = Transform3D(Basis(), spot)
@@ -97,7 +97,7 @@ func _leave() -> void:
 
 
 ## First free place around the vehicle, so the player never lands inside a wall.
-func _exit_spot(v: CharacterBody3D) -> Vector3:
+func exit_spot(v: CharacterBody3D) -> Vector3:
 	var side: float = v.spec.width / 2.0 + 0.7
 	var end: float = v.spec.length / 2.0 + 0.7
 	var query := PhysicsShapeQueryParameters3D.new()

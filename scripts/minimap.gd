@@ -8,6 +8,7 @@ var world: Node3D
 var player: CharacterBody3D
 var rig: Node3D
 var mission: Node3D
+var business: Node3D
 
 
 func _process(_delta: float) -> void:
@@ -37,6 +38,11 @@ func _draw() -> void:
 		var p := _to_map(Vector2(v.global_position.x, v.global_position.z))
 		if p.length() < RADIUS - 4 and v != player.vehicle:
 			draw_circle(p, 4.0, Color(0.35, 0.7, 1.0))
+	for id in business.LIST:
+		var at: Vector3 = business.LIST[id].at
+		var b := _to_map(Vector2(at.x, at.z))
+		if b.length() < RADIUS - 5:
+			draw_rect(Rect2(b - Vector2(4, 4), Vector2(8, 8)), Color(1, 0.55, 0.2) if business.level(id) else Color(0.3, 0.95, 0.45))
 	var t: Vector3 = mission.target()
 	var goal := _to_map(Vector2(t.x, t.z)).limit_length(RADIUS - 7)
 	draw_circle(goal, 6.0, Color(1, 0.8, 0.1))

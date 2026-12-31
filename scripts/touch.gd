@@ -15,7 +15,7 @@ var _buttons: Array[TouchScreenButton] = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for b in [["JUMP\nBRAKE", "jump"], ["RUN", "sprint"], ["TALK", "interact"], ["RIDE", "vehicle"], ["HORN", "horn"], ["VIEW", "camera"], ["LIGHT", "lights"], ["II", "pause"]]:
+	for b in [["JUMP\nBRAKE", "jump"], ["RUN", "sprint"], ["TALK\nBUY", "interact"], ["RIDE", "vehicle"], ["HORN", "horn"], ["VIEW", "camera"], ["LIGHT", "lights"], ["II", "pause"]]:
 		_buttons.append(_button(b[0], b[1]))
 	resized.connect(_layout)
 	_layout()

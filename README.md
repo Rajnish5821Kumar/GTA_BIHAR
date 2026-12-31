@@ -2,7 +2,7 @@
 
 An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
 
-**Status: version 0.1, first playable build.** Stylised low-poly graphics. Every model and sound effect is generated in code.
+**Status: version 0.2, playable.** Stylised low-poly graphics. Every model and sound effect is generated in code.
 
 | Village | Highway |
 |---|---|
@@ -21,7 +21,7 @@ An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessm
 | Mouse | Look | V | First / third person |
 | Shift | Run | L / H | Lights / horn |
 | Space | Jump / handbrake | Esc | Pause |
-| E | Talk | | Gamepads are also mapped |
+| E | Talk / buy | | Gamepads are also mapped |
 
 Touch controls appear automatically on touchscreens.
 
@@ -29,7 +29,15 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 
 **First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
 
-## In version 0.1
+## New in version 0.2
+
+- **Businesses:** buy and upgrade the Chai Dukan, Sudhir Dairy, a Patna flat and the Petrol Pump; each pays you every game hour (50 seconds)
+- **Saving:** automatic every 20 seconds, when pausing, and after missions or purchases; Continue and New Game in the menu
+- **Traffic:** cars, autos, buses and trucks that keep left and stop for you
+- **People** walking in the village and in Patna
+- **Hindi voices** for characters and important messages
+
+## From version 0.1
 
 - Village, highway with farms and petrol pump, and a small Patna with station, Golghar, maidan and Ganga ghat
 - Walking, running, jumping, stamina, health, first and third person
@@ -40,7 +48,7 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 ## Roadmap
 
 - [x] **0.1** Village, basic city, motorcycle, SUV, one mission
-- [ ] **0.2** Save and load, buying a business and property, walking NPCs, traffic
+- [x] **0.2** Save and load, buying a business and property, walking NPCs, traffic
 - [ ] **0.3** Bigger Patna, more vehicles, police, more missions, business management
 - [ ] **0.4** Multiplayer prototype
 - [ ] **0.5** Android tuning and device testing (a first APK already builds)
@@ -56,6 +64,8 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 | `scripts/player.gd`, `human.gd` | Player movement and character model |
 | `scripts/vehicle.gd` | Motorcycle and SUV; add vehicles in `SPECS` |
 | `scripts/mission.gd` | Mission 1 |
+| `scripts/business.gd` | Businesses; add more in `LIST` |
+| `scripts/traffic.gd`, `people.gd` | AI vehicles and walkers |
 | `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
 
 Tests: `GODOT=/path/to/godot tests/run.sh`

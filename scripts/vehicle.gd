@@ -62,6 +62,12 @@ func seat_transform() -> Transform3D:
 	return _visual.global_transform * Transform3D(Basis(), spec.seat)
 
 
+func park_at(pos: Vector3, yaw: float) -> void:
+	global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+
+
 func toggle_lights() -> void:
 	for l in _lamps:
 		l.visible = not l.visible

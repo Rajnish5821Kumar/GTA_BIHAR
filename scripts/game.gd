@@ -4,18 +4,28 @@ extends Node
 signal money_changed(amount: int)
 signal message(text: String, seconds: float)
 signal player_down
+signal save_wanted
 
 const VOICES := {
 	"chacha_job": preload("res://audio/voice/chacha_job.wav"),
 	"chacha_again": preload("res://audio/voice/chacha_again.wav"),
 	"dairy_loaded": preload("res://audio/voice/dairy_loaded.wav"),
 	"gupta_thanks": preload("res://audio/voice/gupta_thanks.wav"),
+	"refuel": preload("res://audio/voice/refuel.wav"),
+	"injured": preload("res://audio/voice/injured.wav"),
+	"milk_spoiled": preload("res://audio/voice/milk_spoiled.wav"),
+	"slow_down": preload("res://audio/voice/slow_down.wav"),
+	"bought": preload("res://audio/voice/bought.wav"),
+	"upgraded": preload("res://audio/voice/upgraded.wav"),
+	"no_money": preload("res://audio/voice/no_money.wav"),
 }
 
 var voice: AudioStreamPlayer
 var money := 150
 var health := 100.0
 var stamina := 100.0
+var owned := {}  # business id -> level
+var save_path := "user://save.json"  # tests use their own file
 
 
 func _ready() -> void:
@@ -51,6 +61,27 @@ func _bind(action: String, keys: Array, axis := -1, axis_value := 0.0, button :=
 		var b := InputEventJoypadButton.new()
 		b.button_index = button as JoyButton
 		InputMap.action_add_event(action, b)
+
+
+## Written to a second file first, so a crash while saving cannot damage the old save.
+func write_save(data: Dictionary) -> bool:
+	var temp := save_path + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(data))
+	file.close()
+	return DirAccess.rename_absolute(temp, save_path) == OK
+
+
+## Returns an empty dictionary when there is no usable save.
+func read_save() -> Dictionary:
+	if not FileAccess.file_exists(save_path):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(save_path)) != OK or not json.data is Dictionary:
+		return {}
+	return json.data if json.data.get("version") == 1.0 else {}
 
 
 func add_money(amount: int) -> void:

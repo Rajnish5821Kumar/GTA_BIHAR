@@ -6,6 +6,7 @@ var main: Node3D
 
 
 func _ready() -> void:
+	Game.save_path = "user://screenshot_save.json"
 	main = load("res://scenes/main.tscn").instantiate()
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
@@ -14,6 +15,8 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main.player.body.rotation.y = -PI / 2
 	await shot("village")
+	main.player.global_position = Vector3(28, 0.1, -4)
+	await shot("business")
 	place(main.bike, Vector3(250, 0.1, 3), -PI / 2, -PI / 2 + 0.5)
 	await shot("highway")
 	place(main.suv, Vector3(745, 0.1, 3), -PI / 2, -PI / 2 + 0.4)

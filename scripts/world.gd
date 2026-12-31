@@ -13,6 +13,7 @@ const HOME := Vector3(-20, 0, -8)
 const CHACHA := Vector3(2, 0, -8.5)
 const DAIRY := Vector3(-80, 0, -3)
 const CHAI_SHOP := Vector3(775, 0, -3)
+const BIKE_SPOT := Vector3(7, 0.1, -5.5)
 const PUMP := Vector3(350, 0, 11)
 
 var roads: Array = []  # [from: Vector2, to: Vector2, width] - also used by the minimap

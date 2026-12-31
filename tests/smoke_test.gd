@@ -1,6 +1,6 @@
 extends Node
 ## Plays version 0.1 through real input actions and checks every milestone feature.
-## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash]
+## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash|business|traffic]
 
 const World = preload("res://scripts/world.gd")
 var main: Node3D
@@ -13,6 +13,20 @@ func _ready() -> void:
 			print("RESULT: cannot load ", file)
 			get_tree().quit(1)
 			return
+	# Never touch the player's real save file.
+	Game.save_path = "user://test_%s.json" % "_".join(OS.get_cmdline_user_args())
+	DirAccess.remove_absolute(Game.save_path)
+	await start_game()
+	var args := OS.get_cmdline_user_args()
+	for part in ["walk", "mission", "suv", "crash", "business", "traffic"]:
+		if args.is_empty() or part in args:
+			await call("test_" + part)
+	DirAccess.remove_absolute(Game.save_path)
+	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
+	get_tree().quit(0 if fails == 0 else 1)
+
+
+func start_game() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
@@ -21,12 +35,6 @@ func _ready() -> void:
 	check(main.rig.camera.global_position.y > 1.0, "camera is above ground behind the menu")
 	main.hud.resume()
 	await frames(30)
-	var args := OS.get_cmdline_user_args()
-	for part in ["walk", "mission", "suv", "crash"]:
-		if args.is_empty() or part in args:
-			await call("test_" + part)
-	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
-	get_tree().quit(0 if fails == 0 else 1)
 
 
 func check(ok: bool, what: String) -> void:
@@ -135,6 +143,7 @@ func test_walk() -> void:
 
 func test_mission() -> void:
 	print("mission")
+	clear_roads()
 	var p: CharacterBody3D = main.player
 	var m: Node3D = main.mission
 	p.global_position = World.CHACHA + Vector3(1.5, 0.1, 1.5)
@@ -165,6 +174,7 @@ func test_mission() -> void:
 
 func test_suv() -> void:
 	print("suv")
+	clear_roads()
 	var p: CharacterBody3D = main.player
 	p.global_position = main.suv.global_position + Vector3(0, 0, 2.2)
 	await frames(5)
@@ -204,6 +214,7 @@ func test_suv() -> void:
 
 func test_crash() -> void:
 	print("crash")
+	clear_roads()
 	var p: CharacterBody3D = main.player
 	var b: CharacterBody3D = main.bike
 	p.global_position = b.global_position + Vector3(0, 0, 1.5)
@@ -226,3 +237,103 @@ func test_crash() -> void:
 
 func world_lights_on() -> bool:
 	return main.world.night_lights[0].visible
+
+
+## The simple test driver cannot overtake, so its routes are kept empty.
+func clear_roads() -> void:
+	main.traffic.active = false
+	for car in main.traffic.cars:
+		car.body.position.y = -50.0
+
+
+func test_business() -> void:
+	print("business and saving")
+	var p: CharacterBody3D = main.player
+	var shop: Node3D = main.business
+	p.global_position = shop.LIST.chai.at + Vector3(0, 0.1, 1)
+	await frames(5)
+	check(shop.prompt().contains("500"), "shop shows its price")
+	await tap("interact")
+	check(shop.level("chai") == 0 and Game.voice.stream == Game.VOICES.no_money, "cannot buy without money")
+	Game.add_money(3000)
+	var cash: int = Game.money
+	await tap("interact")
+	check(shop.level("chai") == 0 and Game.money == cash, "first press only asks")
+	await tap("interact")
+	check(shop.level("chai") == 1 and Game.money == cash - 500, "second press buys the shop")
+	await tap("interact")
+	await tap("interact")
+	check(shop.level("chai") == 2 and shop.hourly_income() == 60, "upgrade doubles the income")
+	cash = Game.money
+	main.hour = 9.999
+	await frames(10)
+	check(Game.money == cash + 60, "income arrives each game hour")
+	main.bike.park_at(Vector3(60, 0.1, 4), 1.0)
+	main.bike.fuel = 42.0
+	main.mission.completed = 2
+	await frames(5)
+	cash = Game.money
+	main.save_game()
+	check(FileAccess.file_exists(Game.save_path), "game saves")
+	remove_child(main)
+	main.queue_free()
+	Game.money = 0
+	Game.owned = {}
+	main = load("res://scenes/main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(main)
+	await frames(5)
+	check(main.hud._start_button.text == "Continue", "menu offers Continue")
+	main.hud._start()
+	await frames(10)
+	check(Game.money == cash and main.business.level("chai") == 2, "money and shop are restored")
+	check(main.mission.completed == 2, "mission progress is restored")
+	check(main.player.global_position.distance_to(shop_spot()) < 2.0, "player position is restored")
+	check(absf(main.bike.fuel - 42.0) < 0.5 and main.bike.global_position.distance_to(Vector3(60, 0, 4)) < 1.0, "bike is restored")
+	var f := FileAccess.open(Game.save_path, FileAccess.WRITE)
+	f.store_string("{broken")
+	f.close()
+	check(Game.read_save().is_empty(), "a damaged save is ignored safely")
+
+
+func shop_spot() -> Vector3:
+	return main.business.LIST.chai.at + Vector3(0, 0, 1)
+
+
+func test_traffic() -> void:
+	print("traffic and people")
+	var cars: Array = main.traffic.cars
+	var travelled: Array[float] = []
+	var last: Array[Vector3] = []
+	for c in cars:
+		travelled.append(0.0)
+		last.append(c.body.global_position)
+	var walker: Node3D = main.people.walkers[0].node
+	var from := walker.global_position
+	var closest := 99.0
+	for i in 60 * 60:
+		await frames(1)
+		if i % 10 == 0:
+			for n in cars.size():
+				var at: Vector3 = cars[n].body.global_position
+				travelled[n] += at.distance_to(last[n])
+				last[n] = at
+			for a in 10:  # highway vehicles must never drive into each other
+				for b in range(a + 1, 10):
+					var gap: float = last[a].distance_to(last[b]) - (cars[a].spec.length + cars[b].spec.length) / 2.0
+					if absf(last[a].z - last[b].z) < 1.0:
+						closest = minf(closest, gap)
+	check(travelled.min() > 200.0, "every vehicle keeps moving (least %.0f m in 60 s)" % travelled.min())
+	check(closest > 0.5, "highway vehicles keep apart (closest %.1f m)" % closest)
+	check(walker.global_position.distance_to(from) > 5.0 or main.people.walkers[0].to_b == false, "villagers walk around")
+	# Park the SUV in front of a highway vehicle.
+	var car: Dictionary = cars[1]
+	for c in cars:
+		if absf(c.body.global_position.z + 3.0) < 0.2 and c.body.global_position.x < 900.0:
+			car = c
+	var ahead: Vector3 = car.body.global_position + Vector3(40, 0.1, 0)
+	main.suv.park_at(ahead, -PI / 2)
+	await frames(600)
+	var space: float = main.suv.global_position.x - car.body.global_position.x - (car.spec.length + main.suv.spec.length) / 2.0
+	check(car.speed < 0.1 and space > 0.5, "traffic stops behind a parked vehicle (%.1f m gap)" % space)
+	check(main.suv.global_position.distance_to(ahead) < 1.0, "the parked vehicle is not pushed")

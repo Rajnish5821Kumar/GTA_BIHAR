@@ -3,18 +3,24 @@ extends CanvasLayer
 
 const Minimap = preload("res://scripts/minimap.gd")
 const Touch = preload("res://scripts/touch.gd")
-const HELP := "W A S D  move / drive      Mouse  look      Shift  run      Space  jump / handbrake\nE  talk      F  enter or leave vehicle      V  camera      L  lights      H  horn      Esc  pause"
-const TOUCH_HELP := "Left stick  move / drive      Drag right side  look\nTALK  near Chacha      RIDE  enter or leave vehicle      II  pause"
+const HELP := "W A S D  move / drive      Mouse  look      Shift  run      Space  jump / handbrake\nE  talk / buy      F  enter or leave vehicle      V  camera      L  lights      H  horn      Esc  pause"
+const TOUCH_HELP := "Left stick  move / drive      Drag right side  look\nTALK / BUY  near Chacha or a business      RIDE  enter or leave vehicle      II  pause"
 
 var world: Node3D
 var player: CharacterBody3D
 var rig: Node3D
 var mission: Node3D
+var business: Node3D
+var load_game: Callable
+var save_game: Callable
 var clock := ""
 var started := false
 var _play: Control
 var _menu: Control
 var _start_button: Button
+var _new_button: Button
+var _new_sure := false
+var _has_save := false
 var _touch: Control
 var _money: Label
 var _time: Label
@@ -36,6 +42,7 @@ func _ready() -> void:
 	map.player = player
 	map.rig = rig
 	map.mission = mission
+	map.business = business
 	map.position = Vector2(22, 22)
 	_play.add_child(map)
 	_health = _bar(Color(0.3, 0.75, 0.3), Vector2(22, 196))
@@ -113,12 +120,14 @@ func _build_menu() -> void:
 	center.add_child(col)
 	_menu_text(col, "GTA BIHAR", 84, Color(1, 0.7, 0.15))
 	_menu_text(col, "Gaon ke ladke se Bihar ke sabse bade businessman tak", 24, Color.WHITE)
-	_start_button = _menu_button(col, "Start Game", resume)
+	_has_save = not Game.read_save().is_empty()
+	_start_button = _menu_button(col, "Start Game", _start)
+	_new_button = _menu_button(col, "New Game", _new_game)
 	_menu_button(col, "Fullscreen", _toggle_fullscreen)
 	if not OS.has_feature("web"):
 		_menu_button(col, "Quit", func() -> void: get_tree().quit())
 	_menu_text(col, TOUCH_HELP if DisplayServer.is_touchscreen_available() else HELP, 17, Color(0.85, 0.88, 0.85))
-	_menu_text(col, "Version 0.1.1   |   Voices: Piper + AI4Bharat Rasa (CC BY 4.0), modified", 14, Color(0.7, 0.7, 0.7))
+	_menu_text(col, "Version 0.2   |   Voices: Piper + AI4Bharat Rasa (CC BY 4.0), modified", 14, Color(0.7, 0.7, 0.7))
 
 
 func _menu_text(parent: Control, words: String, size: int, color: Color) -> void:
@@ -141,17 +150,33 @@ func _menu_button(parent: Control, words: String, action: Callable) -> Button:
 	return b
 
 
+func _start() -> void:
+	if not started and _has_save:
+		load_game.call()
+	resume()
+
+
+func _new_game() -> void:
+	if not _new_sure:
+		_new_sure = true
+		_new_button.text = "Purana game mit jayega. Pakka?"
+		return
+	resume()
+
+
 func _toggle_fullscreen() -> void:
 	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _open_menu() -> void:
+	save_game.call()
 	get_tree().paused = true
 	_menu.visible = true
 	_play.visible = false
 	_touch.release()
-	_start_button.text = "Continue" if started else "Start Game"
+	_start_button.text = "Continue" if started or _has_save else "Start Game"
+	_new_button.visible = _has_save and not started
 	_start_button.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -178,6 +203,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and started:
+		save_game.call()
 	if what == NOTIFICATION_APPLICATION_PAUSED and _menu and not _menu.visible:
 		_open_menu()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu:  # Android Back button
@@ -210,7 +237,8 @@ func _process(delta: float) -> void:
 	_speech.visible = _speech_left > 0.0
 	_health.value = Game.health
 	_stamina.value = Game.stamina
-	_time.text = clock
+	var income: int = business.hourly_income()
+	_time.text = clock if income == 0 else "+Rs %d / ghanta    %s" % [income, clock]
 	var away := player.global_position.distance_to(mission.target())
 	_objective.text = "%s\n%d m" % [mission.objective(), away]
 	var v: CharacterBody3D = player.vehicle
@@ -220,7 +248,11 @@ func _process(delta: float) -> void:
 		_speed.text = "%d km/h\n%s\nFuel %d%%   Damage %d%%" % [absf(v.speed()) * 3.6, v.spec.title, v.fuel, v.damage]
 	elif mission.can_talk():
 		_prompt.text = "[E] Chacha se baat karo"
+	elif business.prompt() != "":
+		_prompt.text = business.prompt()
 	else:
 		var near: CharacterBody3D = player.nearest_vehicle()
 		if near:
 			_prompt.text = "[F] %s" % near.spec.title
+	if _touch.visible:
+		_prompt.text = _prompt.text.replace("[E] Chacha", "[TALK] Chacha").replace("[E]", "[BUY]").replace("[F]", "[RIDE]")

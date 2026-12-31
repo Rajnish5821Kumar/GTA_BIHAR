@@ -62,6 +62,9 @@ func talk() -> void:
 	else:
 		Game.say("Chacha: Phir se doodh pahuncha da, babua!\n(Do another milk run!)", 5.0, "chacha_again")
 	step = Step.BIKE
+	# If the bike was left far away, bring it back for the job.
+	if bike.global_position.distance_to(World.CHACHA) > 60.0:
+		bike.park_at(World.BIKE_SPOT, -PI / 2)
 
 
 func _physics_process(delta: float) -> void:
@@ -83,7 +86,7 @@ func _physics_process(delta: float) -> void:
 			if _bike_stopped_at(World.CHAI_SHOP):
 				_finish()
 			elif time_left <= 0.0:
-				fail("Doodh phat gaya! Dairy se phir le aao.\n(The milk spoiled! Collect more from the dairy.)")
+				fail("Doodh phat gaya! Dairy se phir le aao.\n(The milk spoiled! Collect more from the dairy.)", "milk_spoiled")
 
 
 ## Chacha turns to the player and moves his hands while his voice plays.
@@ -98,11 +101,11 @@ func _animate_chacha(delta: float) -> void:
 	chacha.arms[1].rotation.x = lerpf(chacha.arms[1].rotation.x, wave, smooth)
 
 
-func fail(reason: String) -> void:
+func fail(reason: String, line := "") -> void:
 	if step == Step.DELIVER:
 		step = Step.PICKUP
 		bike.cargo.visible = false
-		Game.say(reason, 5.0)
+		Game.say(reason, 5.0, line)
 
 
 func _finish() -> void:
@@ -111,6 +114,7 @@ func _finish() -> void:
 	var reward := FIRST_REWARD if completed == 0 else REPEAT_REWARD
 	completed += 1
 	Game.add_money(reward)
+	Game.save_wanted.emit()
 	Game.say("MISSION PASSED   +Rs %d\nGupta Ji: Bahut badhiya! Saamne khadi gaadi bhi chala ke dekho.\n(Well done! Try the SUV parked nearby.)" % reward, 8.0, "gupta_thanks")
 
 

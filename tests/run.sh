@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Runs the four independent test parts in parallel. Usage: GODOT=/path/to/godot tests/run.sh
+# Runs the six independent test parts, three at a time to save memory. Usage: GODOT=/path/to/godot tests/run.sh
 cd "$(dirname "$0")/.." || exit 1
 GODOT=${GODOT:-/d/Godot/Godot_v4.8-stable_win64_console.exe}
-logs=$(mktemp -d); bad=0
-for part in walk mission suv crash; do
+logs=$(mktemp -d); bad=0; n=0
+for part in walk mission suv crash business traffic; do
 	(
 		"$GODOT" --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- $part >"$logs/$part" 2>&1 &
 		pid=$!
@@ -14,9 +14,10 @@ for part in walk mission suv crash; do
 		done
 		kill $pid 2>/dev/null
 	) &
+	n=$((n + 1)); [ $((n % 3)) = 0 ] && wait
 done
 wait
-for part in walk mission suv crash; do
+for part in walk mission suv crash business traffic; do
 	grep -vE "^$|Godot Engine" "$logs/$part" | head -40
 	if ! grep -q "RESULT: PASS" "$logs/$part" || grep -q "SCRIPT ERROR" "$logs/$part"; then bad=1; fi
 done

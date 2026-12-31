@@ -8,6 +8,9 @@ const Vehicle = preload("res://scripts/vehicle.gd")
 const CameraRig = preload("res://scripts/camera_rig.gd")
 const Mission = preload("res://scripts/mission.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Traffic = preload("res://scripts/traffic.gd")
+const People = preload("res://scripts/people.gd")
+const Business = preload("res://scripts/business.gd")
 const Kit = preload("res://scripts/kit.gd")
 const DAY_SECONDS := 1200.0
 
@@ -19,10 +22,15 @@ var suv: CharacterBody3D
 var rig: Node3D
 var mission: Node3D
 var hud: CanvasLayer
+var traffic: Node3D
+var people: Node3D
+var business: Node3D
 var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: ProceduralSkyMaterial
 var _fuel_bill := 0.0
+var _refuelling := false
+var _save_in := 20.0
 
 
 func _ready() -> void:
@@ -35,8 +43,8 @@ func _ready() -> void:
 	player = Player.new()
 	player.position = World.HOME + Vector3(0, 0.1, 0)
 	add_child(player)
-	bike = _vehicle("bike", Vector3(7, 0.1, -5.5), -PI / 2)
-	suv = _vehicle("suv", Vector3(796, 0.1, -4), -PI / 2)
+	bike = _vehicle("bike", World.BIKE_SPOT, -PI / 2)
+	suv = _vehicle("suv", Vector3(796, 0.1, -8.5), -PI / 2)
 	var chacha := Human.new()
 	chacha.shirt = Color(0.95, 0.75, 0.3)
 	chacha.trousers = Color(0.95, 0.95, 0.92)
@@ -53,13 +61,26 @@ func _ready() -> void:
 	mission.bike = bike
 	mission.chacha = chacha
 	add_child(mission)
+	traffic = Traffic.new()
+	traffic.player = player
+	add_child(traffic)
+	people = People.new()
+	people.player = player
+	add_child(people)
+	business = Business.new()
+	business.player = player
+	add_child(business)
 	hud = Hud.new()
+	hud.business = business
+	hud.load_game = load_game
+	hud.save_game = save_game
 	hud.world = world
 	hud.player = player
 	hud.rig = rig
 	hud.mission = mission
 	add_child(hud)
 	Game.player_down.connect(_respawn)
+	Game.save_wanted.connect(save_game)
 	_update_sky()
 
 
@@ -117,7 +138,13 @@ func _update_sky() -> void:
 
 
 func _process(delta: float) -> void:
+	var before := int(hour)
 	hour = fposmod(hour + delta * 24.0 / DAY_SECONDS, 24.0)
+	if int(hour) != before:
+		business.pay_hour()
+	_save_in -= delta
+	if _save_in <= 0.0:
+		save_game()
 	_update_sky()
 	hud.clock = "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
 
@@ -125,22 +152,29 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	Game.health = minf(100.0, Game.health + 0.8 * delta) if Game.health > 0.0 else 0.0
 	var v: CharacterBody3D = player.vehicle
-	if v and v.fuel < 99.0 and v.velocity.length() < 1.0 \
+	var was_refuelling := _refuelling
+	_refuelling = false
+	if v and v.fuel < (100.0 if was_refuelling else 99.0) and v.velocity.length() < 1.0 \
 			and v.global_position.distance_to(World.PUMP) < 9.0 and Game.money > 0:
+		_refuelling = true
 		var litres := minf(20.0 * delta, 100.0 - v.fuel)
 		v.fuel += litres
-		_fuel_bill += litres
+		if business.level("pump") == 0:  # free at your own pump
+			_fuel_bill += litres
 		if _fuel_bill >= 1.0:
 			Game.add_money(-int(_fuel_bill))
 			_fuel_bill = fmod(_fuel_bill, 1.0)
-		Game.say("Tel bhara ja raha hai...  (Refuelling, Rs 1 per %)", 1.0)
+		Game.say("Tel bhara ja raha hai...  (Refuelling, Rs 1 per %)", 1.0, "" if was_refuelling else "refuel")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("vehicle"):
 		player.toggle_vehicle()
 	elif event.is_action_pressed("interact"):
-		mission.talk()
+		if mission.can_talk():
+			mission.talk()
+		else:
+			business.interact()
 	elif event.is_action_pressed("lights") and player.vehicle:
 		player.vehicle.toggle_lights()
 
@@ -151,14 +185,52 @@ func _respawn() -> void:
 		player.vehicle.velocity = Vector3.ZERO
 		player.toggle_vehicle()
 	# Bring the bike home too, so the mission can always be retried.
-	bike.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(7, 0.1, -5.5))
-	bike.velocity = Vector3.ZERO
+	bike.park_at(World.BIKE_SPOT, -PI / 2)
 	bike.damage = 0.0
-	bike.reset_physics_interpolation()
 	player.global_position = World.HOME + Vector3(0, 0.1, 0)
 	player.velocity = Vector3.ZERO
 	player.reset_physics_interpolation()
 	var bill := mini(50, Game.money)
 	Game.add_money(-bill)
 	Game.health = 100.0
-	Game.say("Aap ghayal ho gaye. Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0)
+	Game.say("Aap ghayal ho gaye. Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0, "injured")
+
+
+func save_game() -> void:
+	_save_in = 20.0
+	if not hud.started or Game.health <= 0.0:
+		return
+	var spot: Vector3 = player.exit_spot(player.vehicle) if player.vehicle else player.global_position
+	var data := {
+		"version": 1, "money": Game.money, "health": Game.health, "hour": hour,
+		"owned": Game.owned, "missions": mission.completed, "player": [spot.x, spot.y, spot.z],
+	}
+	for v in [bike, suv]:
+		var p: Vector3 = v.global_position
+		data[v.kind] = [p.x, p.y, p.z, v.rotation.y, v.fuel, v.damage]
+	if not Game.write_save(data):
+		push_warning("Could not write the save file")
+
+
+func load_game() -> void:
+	var data := Game.read_save()
+	if data.is_empty():
+		return
+	Game.money = int(data.money)
+	Game.health = data.health
+	Game.owned = {}
+	for id in data.owned:
+		if Business.LIST.has(id):
+			Game.owned[id] = clampi(int(data.owned[id]), 0, Business.MAX_LEVEL)
+	hour = data.hour
+	mission.completed = int(data.missions)
+	mission.step = mission.Step.DONE if mission.completed > 0 else mission.Step.TALK
+	player.global_position = Vector3(data.player[0], maxf(0.1, data.player[1]), data.player[2])
+	player.reset_physics_interpolation()
+	for v in [bike, suv]:
+		var s: Array = data[v.kind]
+		v.park_at(Vector3(s[0], maxf(0.1, s[1]), s[2]), s[3])
+		v.fuel = s[4]
+		v.damage = s[5]
+	business.refresh()
+	Game.add_money(0)
