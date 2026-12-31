@@ -11,6 +11,7 @@ enum Step { TALK, BIKE, PICKUP, DELIVER, DONE }
 
 var player: CharacterBody3D
 var bike: CharacterBody3D
+var chacha: Node3D
 var step := Step.TALK
 var time_left := 0.0
 var completed := 0
@@ -57,13 +58,14 @@ func talk() -> void:
 	if not can_talk():
 		return
 	if completed == 0:
-		Game.say("Chacha: Ka ho babua! Patna mein Gupta Ji ke doodh chaahi. Hamar motorcycle le ja, paisa milega.\n(Gupta Ji in Patna needs milk. Take my motorcycle, you'll be paid.)", 8.0)
+		Game.say("Chacha: Ka ho babua! Patna mein Gupta Ji ke doodh chaahi. Hamaar motorcycle le ja, paisa mili.\n(Gupta Ji in Patna needs milk. Take my motorcycle, you'll be paid.)", 8.0, "chacha_job")
 	else:
-		Game.say("Chacha: Phir se doodh pahuncha da, babua!\n(Do another milk run!)", 5.0)
+		Game.say("Chacha: Phir se doodh pahuncha da, babua!\n(Do another milk run!)", 5.0, "chacha_again")
 	step = Step.BIKE
 
 
 func _physics_process(delta: float) -> void:
+	_animate_chacha(delta)
 	_marker.global_position = target()
 	_marker.visible = step == Step.PICKUP or step == Step.DELIVER
 	match step:
@@ -75,13 +77,25 @@ func _physics_process(delta: float) -> void:
 				step = Step.DELIVER
 				time_left = TIME_LIMIT
 				bike.cargo.visible = true
-				Game.say("Doodh load ho gaya! Highway se seedha Patna.\n(Milk loaded! Straight down the highway to Patna.)", 5.0)
+				Game.say("Doodh load ho gaya! Highway se seedha Patna.\n(Milk loaded! Straight down the highway to Patna.)", 5.0, "dairy_loaded")
 		Step.DELIVER:
 			time_left -= delta
 			if _bike_stopped_at(World.CHAI_SHOP):
 				_finish()
 			elif time_left <= 0.0:
 				fail("Doodh phat gaya! Dairy se phir le aao.\n(The milk spoiled! Collect more from the dairy.)")
+
+
+## Chacha turns to the player and moves his hands while his voice plays.
+func _animate_chacha(delta: float) -> void:
+	var talking: bool = Game.voice.playing and Game.voice.stream in [Game.VOICES.chacha_job, Game.VOICES.chacha_again]
+	var smooth := 1.0 - exp(-8.0 * delta)
+	var wave := 0.0
+	if talking:
+		var to := player.global_position - chacha.global_position
+		chacha.rotation.y = lerp_angle(chacha.rotation.y, atan2(-to.x, -to.z), smooth)
+		wave = 0.9 + sin(Time.get_ticks_msec() * 0.007) * 0.35
+	chacha.arms[1].rotation.x = lerpf(chacha.arms[1].rotation.x, wave, smooth)
 
 
 func fail(reason: String) -> void:
@@ -97,7 +111,7 @@ func _finish() -> void:
 	var reward := FIRST_REWARD if completed == 0 else REPEAT_REWARD
 	completed += 1
 	Game.add_money(reward)
-	Game.say("MISSION PASSED   +Rs %d\nGupta Ji: Bahut badhiya! Saamne khadi SUV bhi chala ke dekho.\n(Well done! Try the SUV parked nearby.)" % reward, 8.0)
+	Game.say("MISSION PASSED   +Rs %d\nGupta Ji: Bahut badhiya! Saamne khadi gaadi bhi chala ke dekho.\n(Well done! Try the SUV parked nearby.)" % reward, 8.0, "gupta_thanks")
 
 
 func _bike_stopped_at(place: Vector3) -> bool:

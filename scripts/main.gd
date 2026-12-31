@@ -51,6 +51,7 @@ func _ready() -> void:
 	mission = Mission.new()
 	mission.player = player
 	mission.bike = bike
+	mission.chacha = chacha
 	add_child(mission)
 	hud = Hud.new()
 	hud.world = world

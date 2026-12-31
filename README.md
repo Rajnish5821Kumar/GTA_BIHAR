@@ -2,7 +2,7 @@
 
 An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
 
-**Status: version 0.1, first playable build.** Stylised low-poly graphics. Every model and sound is generated in code, so there are no third-party assets.
+**Status: version 0.1, first playable build.** Stylised low-poly graphics. Every model and sound effect is generated in code.
 
 | Village | Highway |
 |---|---|
@@ -59,6 +59,10 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 | `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
 
 Tests: `GODOT=/path/to/godot tests/run.sh`
+
+## Credits
+
+Character voices are synthetic Hindi speech made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and its `hi_IN-rasa_male` voice, trained on the [AI4Bharat Rasa](https://huggingface.co/datasets/ai4bharat/Rasa) dataset ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Pitch, speed and volume were adjusted.
 
 ## Name
 

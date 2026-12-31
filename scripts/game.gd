@@ -5,12 +5,23 @@ signal money_changed(amount: int)
 signal message(text: String, seconds: float)
 signal player_down
 
+const VOICES := {
+	"chacha_job": preload("res://audio/voice/chacha_job.wav"),
+	"chacha_again": preload("res://audio/voice/chacha_again.wav"),
+	"dairy_loaded": preload("res://audio/voice/dairy_loaded.wav"),
+	"gupta_thanks": preload("res://audio/voice/gupta_thanks.wav"),
+}
+
+var voice: AudioStreamPlayer
 var money := 150
 var health := 100.0
 var stamina := 100.0
 
 
 func _ready() -> void:
+	voice = AudioStreamPlayer.new()
+	voice.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(voice)
 	_bind("forward", [KEY_W, KEY_UP], JOY_AXIS_LEFT_Y, -1.0)
 	_bind("back", [KEY_S, KEY_DOWN], JOY_AXIS_LEFT_Y, 1.0)
 	_bind("left", [KEY_A, KEY_LEFT], JOY_AXIS_LEFT_X, -1.0)
@@ -47,7 +58,12 @@ func add_money(amount: int) -> void:
 	money_changed.emit(money)
 
 
-func say(text: String, seconds := 4.0) -> void:
+## Shows a message. With a voice line, the text stays up until the speech ends.
+func say(text: String, seconds := 4.0, line := "") -> void:
+	if line != "":
+		voice.stream = VOICES[line]
+		voice.play()
+		seconds = maxf(seconds, voice.stream.get_length() + 1.0)
 	message.emit(text, seconds)
 
 

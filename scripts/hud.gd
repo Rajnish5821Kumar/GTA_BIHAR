@@ -118,7 +118,7 @@ func _build_menu() -> void:
 	if not OS.has_feature("web"):
 		_menu_button(col, "Quit", func() -> void: get_tree().quit())
 	_menu_text(col, TOUCH_HELP if DisplayServer.is_touchscreen_available() else HELP, 17, Color(0.85, 0.88, 0.85))
-	_menu_text(col, "Version 0.1", 14, Color(0.7, 0.7, 0.7))
+	_menu_text(col, "Version 0.1.1   |   Voices: Piper + AI4Bharat Rasa (CC BY 4.0), modified", 14, Color(0.7, 0.7, 0.7))
 
 
 func _menu_text(parent: Control, words: String, size: int, color: Color) -> void:
