@@ -518,6 +518,10 @@ func _trees() -> void:
 		_tree_spots.append(p)
 	for k in 90:  # far bank of the river
 		_tree_spots.append(Vector3(rng.randf_range(-400, 1400), 0, rng.randf_range(465, 520)))
+	_plant()
+
+
+func _plant() -> void:
 	var trunks: Array[Transform3D] = []
 	var crowns: Array[Transform3D] = []
 	var stems: Array[Transform3D] = []

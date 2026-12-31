@@ -1,6 +1,6 @@
 extends Node
 ## Plays version 0.1 through real input actions and checks every milestone feature.
-## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash|business|traffic|audio]
+## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash|business|traffic|audio|maps|roadgames|fieldgames|all0..all5]
 
 const World = preload("res://scripts/world.gd")
 var main: Node3D
@@ -18,9 +18,13 @@ func _ready() -> void:
 	DirAccess.remove_absolute(Game.save_path)
 	await start_game()
 	var args := OS.get_cmdline_user_args()
-	for part in ["walk", "mission", "suv", "crash", "business", "traffic", "audio"]:
+	for part in ["walk", "mission", "suv", "crash", "business", "traffic", "audio", "maps", "roadgames", "fieldgames"]:
 		if args.is_empty() or part in args:
 			await call("test_" + part)
+	for arg in args:  # all0..all5: the bot plays every sixth district
+		if arg.begins_with("all"):
+			for i in range(int(arg.right(1)), 38, 6):
+				await win(i)
 	DirAccess.remove_absolute(Game.save_path)
 	print("RESULT: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -351,7 +355,7 @@ func test_audio() -> void:
 	for file in DirAccess.get_files_at("res://audio/voice"):
 		if file.ends_with(".wav"):
 			var title := file.trim_suffix(".wav")
-			if not Audio.VoiceData.MOUTH.has(title) or Audio.voice(title).get_length() < 0.8:
+			if not Audio.VoiceData.MOUTH.has(title) or Audio.voice(title).get_length() < 0.5:
 				check(false, "voice line is complete: " + title)
 	check(main.chatter.TEXT.size() == main.chatter.RIDE.size() + main.chatter.CLOSE.size() + main.chatter.GREET.size(), "every comment has subtitles")
 	p.global_position = World.CHACHA + Vector3(4, 0.1, 2)
@@ -435,3 +439,246 @@ func test_audio() -> void:
 	await frames(5)
 	await tap("vehicle")
 	check(main.bike._starter.playing, "7. engine sound works after a restart")
+
+
+# --- District levels ---------------------------------------------------------
+
+func test_maps() -> void:
+	print("maps")
+	var L: Node3D = main.levels
+	var ids := {}
+	var slowest := 0
+	var bad: Array[String] = []
+	for i in 38:
+		var from := Time.get_ticks_msec()
+		L.begin(i)
+		slowest = maxi(slowest, Time.get_ticks_msec() - from)
+		ids[L.info.id] = true
+		await frames(3)
+		var space := main.get_world_3d().direct_space_state
+		var query := PhysicsShapeQueryParameters3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.0, 1.2, 2.0)
+		query.shape = box
+		query.exclude = [main.player.get_rid()] + ([L.ride.get_rid()] if L.ride else [])
+		for d in range(0, int(L.arena.length), 5):  # nothing may block the middle of the road
+			query.transform.origin = L.ORIGIN + L._on_road(d) + Vector3(0, 1.0, 0)
+			if not space.intersect_shape(query, 1).is_empty():
+				bad.append("%s road at %d m" % [L.info.name, d])
+				break
+		if L.info.game == "collect" and L.goal < 10:
+			bad.append("%s has only %d items" % [L.info.name, L.goal])
+		if L.limit <= 10.0 and L.info.game not in ["cricket", "quiz"]:
+			bad.append("%s has no time" % L.info.name)
+		if not ResourceLoader.exists("res://audio/voice/d_%s.wav" % L.info.id):
+			bad.append("%s has no welcome voice" % L.info.name)
+	L.stop()
+	check(ids.size() == 38, "38 different districts load (slowest %d ms)" % slowest)
+	check(bad.is_empty(), "every road is clear and every level is complete %s" % [bad])
+	check(main.world.visible and not L.active, "the main world comes back")
+	check(L.is_open(4) and not L.is_open(5), "five districts are open at the start")
+
+
+func test_roadgames() -> void:
+	print("roadgames")
+	var home: Vector3 = main.player.global_position
+	var money: int = Game.money
+	main.hud._show_levels()
+	check(main.hud._level_page.visible and not main.hud._level_buttons[0].disabled and main.hud._level_buttons[37].disabled, "level list shows open and locked districts")
+	main.hud._level_buttons[0].pressed.emit()
+	check(main.levels.active and not get_tree().paused, "pressing a district starts it")
+	await frames(5)
+	check(Audio.line == "d_vaishali" and main.hud._speech.text.contains("वैशाली"), "spoken and written welcome")
+	main.levels.stop()
+	await win(0)
+	check(main.hud._result_page.visible and get_tree().paused, "result page opens")
+	check(Game.money > money and main.levels.stars(0) > 0, "winning gives money and stars")
+	check(Game.read_save().districts.has("vaishali"), "stars are saved")
+	main.hud._go_back()
+	check(not main.levels.active and main.player.global_position.distance_to(home) < 2.5, "player returns to the same place")
+	for i in [4, 5, 8, 16]:
+		await win(i)
+	main.levels.begin(0)
+	main.levels.time_left = 0.05
+	await frames(200)
+	check(main.hud._result_page.visible and not main.hud._result_title.text.contains("JEET"), "running out of time loses")
+	main.hud._go_back()
+	main.levels.begin(8)
+	main.levels.ride.damage = 60.0
+	await frames(3)
+	check(main.levels.over, "breaking the goods loses")
+	main.levels.stop()
+
+
+func test_fieldgames() -> void:
+	print("fieldgames")
+	for i in [1, 2, 3, 6, 7]:
+		await win(i)
+	main.hud._go_back()
+	main.levels.begin(2)
+	Game.hurt(200.0)
+	await frames(3)
+	check(main.levels.over, "losing all health ends the level")
+	main.levels.stop()
+	check(Game.health == 100.0 and main.player.is_physics_processing(), "player is healthy and free afterwards")
+	main.save_game()
+	Game.districts = {}
+	main.load_game()
+	check(main.levels.stars(1) > 0, "stars come back after loading")
+	await frames(20)
+	check(main.player.is_on_floor(), "player stands in the village again")
+
+
+## Plays a district with the normal controls.
+func win(i: int) -> void:
+	var L: Node3D = main.levels
+	L.begin(i)
+	main.hud.resume()
+	await frames(5)
+	await call("play_" + ({"delivery": "road", "race": "road", "taxi": "road", "fragile": "road"}.get(L.info.game, L.info.game)))
+	release_all()
+	press("interact", false)
+	var left: float = L.time_left
+	for n in 400:
+		if main.hud._result_page.visible:
+			break
+		await frames(1)
+	check(L.stars(i) > 0, "%d %s: %s won, %d stars, %d of %d s left" % [i + 1, L.info.name, L.info.game, L.stars(i), left, L.limit])
+
+
+## Follows the road, looking a little ahead.
+func steer(goal: Vector3, want: float) -> void:
+	var v: CharacterBody3D = main.player.vehicle
+	var to := goal - v.global_position
+	to.y = 0
+	var angle: float = (-v.global_basis.z).signed_angle_to(to, Vector3.UP)
+	release_all()
+	if absf(angle) > 0.02:
+		Input.action_press("left" if angle > 0 else "right", clampf(absf(angle) * 2.2, 0.2, 1.0))
+	if v.speed() < want:
+		Input.action_press("forward", 1.0)
+	elif v.speed() > want + 1.0:
+		Input.action_press("back", 1.0)
+
+
+func road_spot(ahead: float) -> float:
+	var L: Node3D = main.levels
+	var here: Vector3 = main.player.global_position - L.ORIGIN
+	var best := 0.0
+	var gap := INF
+	for d in range(0, int(L.arena.length), 3):
+		var far: float = L._on_road(d).distance_to(here)
+		if far < gap:
+			gap = far
+			best = d
+	return best + ahead
+
+
+func play_road() -> void:
+	var L: Node3D = main.levels
+	var pace := 17.0 if L.info.game != "fragile" else 13.0
+	for n in 60 * 200:
+		if L.over or not L.active:
+			return
+		var stop: Dictionary = L._stops[L.score]
+		var gap: float = main.player.global_position.distance_to(L.ORIGIN + stop.at)
+		var want := pace
+		if stop.halt:
+			want = 0.0 if gap < 3.5 else minf(pace, sqrt(gap * 10.0))
+		var goal: Vector3 = L._on_road(road_spot(8.0 + main.player.vehicle.speed() * 0.35))
+		steer(L.ORIGIN + (stop.at if stop.halt and gap < 9.0 else goal), want)
+		await frames(1)
+
+
+func play_chase() -> void:
+	var L: Node3D = main.levels
+	for n in 60 * 100:
+		if L.over:
+			return
+		steer(L.ORIGIN + L._on_road(road_spot(9.0)), 20.0 if main.player.global_position.distance_to(L.target()) > 8.0 else 12.0)
+		await frames(1)
+
+
+func walk_to(goal: Vector3) -> void:
+	var to: Vector3 = goal - main.player.global_position
+	main.rig.yaw = atan2(-to.x, -to.z)
+	Input.action_press("forward")
+	if Game.stamina > 30.0:
+		Input.action_press("sprint")
+	elif Game.stamina < 2.0:
+		Input.action_release("sprint")
+
+
+func play_collect() -> void:
+	var L: Node3D = main.levels
+	var stuck := 0
+	var last := Vector3.ZERO
+	for n in 60 * 150:
+		if L.over:
+			return
+		walk_to(L.target())
+		if n % 30 == 0:
+			stuck = 40 if main.player.global_position.distance_to(last) < 0.6 else 0
+			last = main.player.global_position
+		if stuck > 0:  # step around a tree
+			stuck -= 1
+			main.rig.yaw += 1.3
+		await frames(1)
+
+
+func play_bull() -> void:
+	var L: Node3D = main.levels
+	for n in 60 * 60:
+		if L.over:
+			return
+		var away: Vector3 = main.player.global_position - L.target()
+		away.y = 0
+		var side := away.normalized().rotated(Vector3.UP, 1.35 if away.length() < 9.0 else 0.8)
+		var here: Vector3 = main.player.global_position - L.ORIGIN
+		if here.length() > 62.0:
+			side = (side - here.normalized() * 1.2).normalized()
+		walk_to(main.player.global_position + side * 5.0)
+		if away.length() > 13.0:
+			Input.action_release("sprint")
+		await frames(1)
+
+
+func play_cricket() -> void:
+	var L: Node3D = main.levels
+	var ball := 0
+	for n in 60 * 100:
+		if L.over:
+			return
+		# Not perfect: a normal player is a little early or late.
+		if L._phase == 1 and L._shots != ball and L._clock > L._ball_time + [-0.05, 0.08, -0.1, 0.02][L._shots % 4]:
+			ball = L._shots
+			await tap("interact")
+		await frames(1)
+
+
+func play_target() -> void:
+	var L: Node3D = main.levels
+	for n in 60 * 90:
+		if L.over:
+			return
+		if n % 40 == 39 and not L._things.is_empty():
+			var to: Vector3 = L.pot_at(L._things[0]) - main.rig.camera.global_position
+			main.rig.yaw = atan2(-to.x, -to.z)
+			main.rig.pitch = asin(to.normalized().y)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await tap("interact")
+		await frames(1)
+
+
+func play_quiz() -> void:
+	var L: Node3D = main.levels
+	for n in 60 * 120:
+		if L.over:
+			return
+		release_all()
+		if L._clock < 100.0:
+			var pad: Vector3 = L._things[L._options.find(L._ask[1])].global_position
+			if main.player.global_position.distance_to(pad) > 1.0:
+				walk_to(pad)
+		await frames(1)

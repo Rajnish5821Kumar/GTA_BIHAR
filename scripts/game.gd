@@ -10,13 +10,14 @@ var money := 150
 var health := 100.0
 var stamina := 100.0
 var owned := {}  # business id -> level
+var districts := {}  # district id -> stars won, 1 to 3
 var quality := 2  # 0 low, 1 medium, 2 high
 var save_path := "user://save.json"  # tests use their own file
 
 
 func _ready() -> void:
 	# Lets every label show Hindi (Devanagari) text on all devices.
-	ThemeDB.get_default_theme().default_font.fallbacks = [load("res://fonts/NotoSansDevanagari.ttf")]
+	ThemeDB.get_default_theme().default_font.fallbacks = [load("res://fonts/NotoSansDevanagari.ttf"), load("res://fonts/Stars.ttf")]
 	_bind("forward", [KEY_W, KEY_UP], JOY_AXIS_LEFT_Y, -1.0)
 	_bind("back", [KEY_S, KEY_DOWN], JOY_AXIS_LEFT_Y, 1.0)
 	_bind("left", [KEY_A, KEY_LEFT], JOY_AXIS_LEFT_X, -1.0)

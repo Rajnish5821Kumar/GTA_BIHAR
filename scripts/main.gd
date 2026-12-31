@@ -13,6 +13,7 @@ const People = preload("res://scripts/people.gd")
 const Business = preload("res://scripts/business.gd")
 const Chatter = preload("res://scripts/chatter.gd")
 const Ambience = preload("res://scripts/ambience.gd")
+const Levels = preload("res://scripts/levels.gd")
 const Kit = preload("res://scripts/kit.gd")
 const DAY_SECONDS := 1200.0
 
@@ -29,6 +30,7 @@ var people: Node3D
 var business: Node3D
 var chatter: Node
 var ambience: Node3D
+var levels: Node3D
 var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: ProceduralSkyMaterial
@@ -82,6 +84,10 @@ func _ready() -> void:
 	business = Business.new()
 	business.player = player
 	add_child(business)
+	levels = Levels.new()
+	levels.main = self
+	levels.player = player
+	add_child(levels)
 	Game.load_quality()
 	hud = Hud.new()
 	hud.business = business
@@ -91,6 +97,7 @@ func _ready() -> void:
 	hud.player = player
 	hud.rig = rig
 	hud.mission = mission
+	hud.levels = levels
 	add_child(hud)
 	Game.player_down.connect(_respawn)
 	Game.save_wanted.connect(save_game)
@@ -154,10 +161,16 @@ func _update_sky() -> void:
 	_env.fog_light_color = horizon
 	_env.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.8, 0.84, 0.9), day)
 	_env.ambient_light_energy = lerpf(0.4, 0.42, day)
-	for m in world.facades:  # some windows glow after dark
+	var walls: Array = world.facades + (levels.arena.facades if levels.arena else [])
+	for m in walls:  # some windows glow after dark
 		m.emission_energy_multiplier = 0.9 * (1.0 - day)
 	for l in world.night_lights:
 		l.visible = day < 0.4
+
+
+func refresh_sky() -> void:
+	_sky_in = 1.0
+	_update_sky()
 
 
 func _process(delta: float) -> void:
@@ -194,6 +207,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if levels.active and not event.is_action("vehicle") and not event.is_action("lights"):
+		return  # levels read their own buttons
 	if event.is_action_pressed("vehicle"):
 		player.toggle_vehicle()
 	elif event.is_action_pressed("interact"):
@@ -206,6 +221,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _respawn() -> void:
+	if levels.active:
+		levels.fail()
+		return
 	mission.fail("Doodh gir gaya!  (The milk was lost!)", "milk_lost")
 	if player.vehicle:
 		player.vehicle.velocity = Vector3.ZERO
@@ -224,11 +242,15 @@ func _respawn() -> void:
 
 func save_game() -> void:
 	_save_in = 20.0
-	if not hud.started or Game.health <= 0.0:
+	if not hud.started or (Game.health <= 0.0 and not levels.active):
 		return
 	var spot: Vector3 = player.exit_spot(player.vehicle) if player.vehicle else player.global_position
+	if levels.active:  # save the place and time from before the level
+		spot = levels.home
 	var data := {
-		"version": 1, "money": Game.money, "health": Game.health, "hour": hour,
+		"districts": Game.districts,
+		"version": 1, "money": Game.money, "health": 100.0 if levels.active else Game.health,
+		"hour": levels.home_hour if levels.active else hour,
 		"owned": Game.owned, "missions": mission.completed, "player": [spot.x, spot.y, spot.z],
 	}
 	for v in [bike, suv]:
@@ -248,6 +270,7 @@ func load_game() -> void:
 	for id in data.owned:
 		if Business.LIST.has(id):
 			Game.owned[id] = clampi(int(data.owned[id]), 0, Business.MAX_LEVEL)
+	Game.districts = data.get("districts", {})
 	hour = data.hour
 	mission.completed = int(data.missions)
 	mission.step = mission.Step.DONE if mission.completed > 0 else mission.Step.TALK

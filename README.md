@@ -2,7 +2,7 @@
 
 An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
 
-**Status: version 0.2.2, playable.** Textured, semi-realistic graphics made to run on phones and basic laptops. Models are generated in code.
+**Status: version 0.3.0, playable.** Textured, semi-realistic graphics made to run on phones and basic laptops. Models are generated in code.
 
 | Village | Highway |
 |---|---|
@@ -28,6 +28,31 @@ Touch controls appear automatically on touchscreens.
 Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. Release signing keys are not stored in this repository.
 
 **First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
+
+## New in version 0.3.0: 38 districts, 38 levels
+
+Open **38 Zila - Levels** in the menu. Every district of Bihar has its own small map with a loop road, welcome gate, scenery and a landmark, from the Ashoka Pillar in Vaishali to Golghar in Patna. Five unbeaten districts are open at a time; each gives up to three stars and money.
+
+| Game | What you do |
+|---|---|
+| Race | Drive through every ring in time |
+| Delivery | Load local goods and take them house to house |
+| Careful drive | Deliver without breaking anything |
+| Taxi | Pick up passengers and drop them |
+| Chor pakdo | Chase the thief and stay close |
+| Collect | Run and gather litchi, makhana, fish, tea and more |
+| Bhainsa run | Dodge a charging buffalo |
+| Cricket | Time your shots and reach the target in 12 balls |
+| Nishana | Break clay pots with stones |
+| Quiz | Stand on the right answer about Bihar |
+
+Landmarks are simple models inspired by the real places.
+
+| Levels menu | Taxi in Gopalganj |
+|---|---|
+| ![Levels](docs/levels.jpg) | ![Taxi](docs/taxi.jpg) |
+| **Cricket in Sheohar** | **Bodh Gaya** |
+| ![Cricket](docs/cricket.jpg) | ![Gaya](docs/gaya.jpg) |
 
 ## New in version 0.2.2
 
@@ -65,7 +90,8 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 
 - [x] **0.1** Village, basic city, motorcycle, SUV, one mission
 - [x] **0.2** Save and load, buying a business and property, walking NPCs, traffic
-- [ ] **0.3** Bigger Patna, more vehicles, police, more missions, business management
+- [x] **0.3** 38 district levels with ten kinds of game
+- [ ] **0.3.x** Bigger Patna, more vehicles, police, more story missions
 - [ ] **0.4** Multiplayer prototype
 - [ ] **0.5** Android tuning and device testing (a first APK already builds)
 - [ ] **Later** Full story, more cities, festivals, 100+ missions
@@ -83,6 +109,7 @@ Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. 
 | `scripts/business.gd` | Businesses; add more in `LIST` |
 | `scripts/traffic.gd`, `people.gd` | AI vehicles and walkers |
 | `scripts/audio.gd`, `chatter.gd`, `ambience.gd` | Speech, roadside comments, surroundings |
+| `scripts/districts.gd`, `arena.gd`, `levels.gd` | District list, district maps and the ten games |
 | `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
 
 Tests: `GODOT=/path/to/godot tests/run.sh`

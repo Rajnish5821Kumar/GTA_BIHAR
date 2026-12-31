@@ -9,6 +9,7 @@ var player: CharacterBody3D
 var rig: Node3D
 var mission: Node3D
 var business: Node3D
+var levels: Node3D
 
 
 func _process(_delta: float) -> void:
@@ -23,9 +24,11 @@ func _to_map(p: Vector2) -> Vector2:
 func _draw() -> void:
 	draw_set_transform(Vector2(RADIUS, RADIUS))
 	draw_circle(Vector2.ZERO, RADIUS, Color(0.16, 0.24, 0.14, 0.85))
-	for r in world.roads:
-		var a := _to_map(r[0])
-		var b := _to_map(r[1])
+	var map: Node3D = levels.arena if levels.active else world
+	var shift := Vector2(map.position.x, map.position.z)
+	for r in map.roads:
+		var a := _to_map(r[0] + shift)
+		var b := _to_map(r[1] + shift)
 		var hit := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, RADIUS)
 		var back := Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, RADIUS)
 		var inside := a.length() < RADIUS
@@ -43,7 +46,7 @@ func _draw() -> void:
 		var b := _to_map(Vector2(at.x, at.z))
 		if b.length() < RADIUS - 5:
 			draw_rect(Rect2(b - Vector2(4, 4), Vector2(8, 8)), Color(1, 0.55, 0.2) if business.level(id) else Color(0.3, 0.95, 0.45))
-	var t: Vector3 = mission.target()
+	var t: Vector3 = levels.target() if levels.active else mission.target()
 	var goal := _to_map(Vector2(t.x, t.z)).limit_length(RADIUS - 7)
 	draw_circle(goal, 6.0, Color(1, 0.8, 0.1))
 	var facing: float = player.vehicle.rotation.y if player.vehicle else player.body.rotation.y
