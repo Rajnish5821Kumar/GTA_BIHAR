@@ -23,7 +23,7 @@ func _to_map(p: Vector2) -> Vector2:
 
 func _draw() -> void:
 	draw_set_transform(Vector2(RADIUS, RADIUS))
-	draw_circle(Vector2.ZERO, RADIUS, Color(0.16, 0.24, 0.14, 0.85))
+	draw_circle(Vector2.ZERO, RADIUS, Color(0.2, 0.3, 0.17, 0.9))
 	var map: Node3D = levels.arena if levels.active else world
 	var shift := Vector2(map.position.x, map.position.z)
 	for r in map.roads:
@@ -49,10 +49,18 @@ func _draw() -> void:
 	var t: Vector3 = levels.target() if levels.active else mission.target()
 	var goal := _to_map(Vector2(t.x, t.z)).limit_length(RADIUS - 7)
 	draw_circle(goal, 6.0, Color(1, 0.8, 0.1))
+	if Game.waypoint != Vector3.INF and not levels.active:
+		var flag := _to_map(Vector2(Game.waypoint.x, Game.waypoint.z)).limit_length(RADIUS - 7)
+		draw_circle(flag, 7.0, Color.WHITE)
+		draw_circle(flag, 5.0, Color("c93a2b"))
 	var facing: float = player.vehicle.rotation.y if player.vehicle else player.body.rotation.y
 	var turn: float = rig.yaw - facing
 	var arrow := PackedVector2Array()
 	for q in [Vector2(0, -9), Vector2(6, 7), Vector2(0, 3), Vector2(-6, 7)]:
 		arrow.append(q.rotated(turn))
 	draw_colored_polygon(arrow, Color.WHITE)
-	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 48, Color(0.95, 0.65, 0.15), 3.0, true)
+	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 64, Color("1b1220"), 8.0, true)
+	draw_arc(Vector2.ZERO, RADIUS, 0, TAU, 64, Color("f7a823"), 3.0, true)
+	var north := Vector2(0, -RADIUS).rotated(rig.yaw)
+	draw_circle(north, 10.0, Color("1b1220"))
+	draw_string(ThemeDB.fallback_font, north + Vector2(-10, 5), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 14, Color("f7a823"))

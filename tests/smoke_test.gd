@@ -1,6 +1,6 @@
 extends Node
 ## Plays version 0.1 through real input actions and checks every milestone feature.
-## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash|business|traffic|audio|maps|roadgames|fieldgames|all0..all5]
+## Run: godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- [walk|mission|suv|crash|business|traffic|audio|maps|roadgames|fieldgames|features|all0..all5]
 
 const World = preload("res://scripts/world.gd")
 var main: Node3D
@@ -18,7 +18,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(Game.save_path)
 	await start_game()
 	var args := OS.get_cmdline_user_args()
-	for part in ["walk", "mission", "suv", "crash", "business", "traffic", "audio", "maps", "roadgames", "fieldgames"]:
+	for part in ["walk", "mission", "suv", "crash", "business", "traffic", "audio", "maps", "roadgames", "fieldgames", "features"]:
 		if args.is_empty() or part in args:
 			await call("test_" + part)
 	for arg in args:  # all0..all5: the bot plays every sixth district
@@ -144,7 +144,7 @@ func test_walk() -> void:
 	check(Input.get_action_strength("forward") == 0.0, "touch stick releases")
 	touch.visible = false
 	main.hud.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
-	check(get_tree().paused and main.hud._menu.visible, "Android Back button opens the pause menu")
+	check(get_tree().paused and main.hud.menu.visible, "Android Back button opens the pause menu")
 	main.hud.resume()
 
 
@@ -255,6 +255,7 @@ func clear_roads() -> void:
 
 func test_business() -> void:
 	print("business and saving")
+	main.awards.process_mode = Node.PROCESS_MODE_DISABLED  # rewards would change the sums
 	var p: CharacterBody3D = main.player
 	var shop: Node3D = main.business
 	p.global_position = shop.LIST.chai.at + Vector3(0, 0.1, 1)
@@ -290,8 +291,8 @@ func test_business() -> void:
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(main)
 	await frames(5)
-	check(main.hud._start_button.text == "Continue", "menu offers Continue")
-	main.hud._start()
+	check(main.hud.menu.start_button.text.contains("Continue"), "menu offers Continue")
+	main.hud.start()
 	await frames(10)
 	check(Game.money == cash and main.business.level("chai") == 2, "money and shop are restored")
 	check(main.mission.completed == 2, "mission progress is restored")
@@ -361,7 +362,7 @@ func test_audio() -> void:
 	p.global_position = World.CHACHA + Vector3(4, 0.1, 2)
 	await frames(8)
 	check(Audio.line == "chacha_job" and Audio._near.playing, "1. Chacha speaks when approached")
-	check(main.hud._speech.visible and main.hud._speech.text.contains("का हो बबुआ"), "1. his subtitle appears with the voice")
+	check(main.hud._speech_box.visible and main.hud._speech.text.contains("का हो बबुआ"), "1. his subtitle appears with the voice")
 	var widest := 0.0
 	for i in 60:
 		await frames(1)
@@ -418,7 +419,7 @@ func test_audio() -> void:
 	Audio.speak("station")
 	await frames(10)
 	var at: float = Audio._started
-	main.hud._open_menu()
+	main.hud.open_menu()
 	await frames(30)
 	check(Audio._started == at and not Audio.can_process() and not b.can_process(), "6. pausing stops voices and engine")
 	main.hud.resume()
@@ -439,6 +440,84 @@ func test_audio() -> void:
 	await frames(5)
 	await tap("vehicle")
 	check(main.bike._starter.playing, "7. engine sound works after a restart")
+
+
+# --- Garage, clothes, map, gift, awards, rain ----------------------------------
+
+func test_features() -> void:
+	print("features")
+	var menu: Control = main.hud.menu
+	Game.reset()
+	main.hud.open_menu()
+	for page in ["main", "districts", "garage", "map", "awards", "settings"]:
+		menu.show_page(page)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var out := off_screen(menu._pages[page])
+		check(out == "", "%s page fits on screen %s" % [page, out])
+	var plain: float = main.bike.spec.top
+	check(not menu.Shop.buy_upgrade("bike", "engine"), "no upgrade without money")
+	Game.add_money(5000)
+	menu._open("garage")
+	menu._done(menu.Shop.buy_upgrade("bike", "engine"))
+	menu._done(menu.Shop.pick_paint("bike", 1))
+	check(main.bike.spec.top > plain and Game.money == 4850 + 150 - 300, "engine upgrade is paid for and faster (%d)" % Game.money)
+	check(main.bike._paint.albedo_color == menu.Shop.PAINTS[1][1], "bike is repainted")
+	menu._open("clothes")
+	menu._done(menu.Shop.pick_cloth(2))
+	menu._done(menu.Shop.pick_extra("pagdi"))
+	menu._done(menu.Shop.pick_extra("chashma"))
+	check(main.player.body.face.has_node("Turban") and main.player.body.face.has_node("Glasses"), "turban and glasses are worn")
+	main.bike.damage = 40.0
+	main.bike.fuel = 50.0
+	menu._done(menu.Shop.service(main.bike))
+	check(main.bike.damage == 0.0 and main.bike.fuel == 100.0, "service repairs and refuels")
+	check(Game.gift_ready() and Game.take_gift() == 100 and Game.take_gift() == 0, "daily gift works once a day")
+	main.hud.resume()
+	check(main.rig.camera.current, "game camera returns after the garage")
+	for p in main.PLACES:
+		main.player.global_position = Vector3(250, 0.1, 30)
+		Game.money = 500
+		var ok: bool = main.travel(p)
+		await frames(20)
+		var here: Vector3 = main.player.global_position
+		check(ok and here.distance_to(p[1]) < 1.5 and main.player.is_on_floor(), "auto ride to %s" % p[0])
+	Game.waypoint = main.player.global_position + Vector3(3, 0, 0)
+	await frames(5)
+	check(Game.waypoint == Vector3.INF, "reaching the marker clears it")
+	Game.bump("missions")
+	await frames(130)
+	check(Game.awards.has("job"), "achievement is awarded")
+	main.weather.start_rain()
+	await frames(300)
+	check(main.weather.wet > 0.9 and main.weather._sound.playing, "rain falls and is heard")
+	main.save_game()
+	Game.reset()
+	main.load_game()
+	check(int(Game.garage.bike.engine) == 1 and int(Game.outfit.pagdi) == 2 and Game.awards.has("job") and not Game.gift_ready(), "garage, clothes, awards and gift are saved")
+	check(main.bike.spec.top > plain, "upgrades still work after loading")
+	var data := Game.read_save()
+	for key in ["garage", "outfit", "stats", "awards", "gift_day", "districts"]:
+		data.erase(key)
+	Game.write_save(data)
+	main.load_game()
+	check(int(Game.garage.bike.engine) == 0 and Game.money == int(data.money), "a save from an older version still loads")
+	main.new_game()
+	check(Game.money == 150 and main.mission.completed == 0, "new game starts fresh")
+
+
+## Name of the first button that is cut off, or nothing.
+func off_screen(root: Control) -> String:
+	var screen := root.get_viewport_rect().grow(1)
+	for b in root.find_children("*", "Button", true, false):
+		var inside := false
+		var up: Node = b
+		while up != root:
+			up = up.get_parent()
+			inside = inside or up is ScrollContainer
+		if b.is_visible_in_tree() and not inside and not screen.encloses(b.get_global_rect()):
+			return "%s %s" % [b.text, b.get_global_rect()]
+	return ""
 
 
 # --- District levels ---------------------------------------------------------
@@ -483,26 +562,28 @@ func test_roadgames() -> void:
 	print("roadgames")
 	var home: Vector3 = main.player.global_position
 	var money: int = Game.money
-	main.hud._show_levels()
-	check(main.hud._level_page.visible and not main.hud._level_buttons[0].disabled and main.hud._level_buttons[37].disabled, "level list shows open and locked districts")
-	main.hud._level_buttons[0].pressed.emit()
+	main.hud.menu.show_page("districts")
+	check(main.hud.menu.page == "districts" and not main.hud.menu.level_buttons[0].disabled and main.hud.menu.level_buttons[37].disabled, "level list shows open and locked districts")
+	main.hud.menu.level_buttons[0].pressed.emit()
+	await frames(8)
 	check(main.levels.active and not get_tree().paused, "pressing a district starts it")
 	await frames(5)
 	check(Audio.line == "d_vaishali" and main.hud._speech.text.contains("वैशाली"), "spoken and written welcome")
 	main.levels.stop()
 	await win(0)
-	check(main.hud._result_page.visible and get_tree().paused, "result page opens")
+	check(main.hud.menu.visible and main.hud.menu.page == "result" and get_tree().paused, "result page opens")
 	check(Game.money > money and main.levels.stars(0) > 0, "winning gives money and stars")
 	check(Game.read_save().districts.has("vaishali"), "stars are saved")
-	main.hud._go_back()
+	main.hud.menu.go_back()
 	check(not main.levels.active and main.player.global_position.distance_to(home) < 2.5, "player returns to the same place")
 	for i in [4, 5, 8, 16]:
 		await win(i)
+	main.hud.menu.go_back()
 	main.levels.begin(0)
 	main.levels.time_left = 0.05
 	await frames(200)
-	check(main.hud._result_page.visible and not main.hud._result_title.text.contains("JEET"), "running out of time loses")
-	main.hud._go_back()
+	check(main.hud.menu.visible and main.hud.menu.page == "result" and not main.hud.menu.result_title.text.contains("JEET"), "running out of time loses")
+	main.hud.menu.go_back()
 	main.levels.begin(8)
 	main.levels.ride.damage = 60.0
 	await frames(3)
@@ -514,7 +595,7 @@ func test_fieldgames() -> void:
 	print("fieldgames")
 	for i in [1, 2, 3, 6, 7]:
 		await win(i)
-	main.hud._go_back()
+	main.hud.menu.go_back()
 	main.levels.begin(2)
 	Game.hurt(200.0)
 	await frames(3)
@@ -540,7 +621,7 @@ func win(i: int) -> void:
 	press("interact", false)
 	var left: float = L.time_left
 	for n in 400:
-		if main.hud._result_page.visible:
+		if main.hud.menu.visible and main.hud.menu.page == "result":
 			break
 		await frames(1)
 	check(L.stars(i) > 0, "%d %s: %s won, %d stars, %d of %d s left" % [i + 1, L.info.name, L.info.game, L.stars(i), left, L.limit])

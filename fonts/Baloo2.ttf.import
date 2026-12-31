@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cw1yjc1icujff"
-path="res://.godot/imported/Stars.ttf-2452be091683353eee670e34becd69f2.fontdata"
+uid="uid://cl8qscw8300k4"
+path="res://.godot/imported/Baloo2.ttf-e8f0ede197875fdde50d18303e3824f5.fontdata"
 
 [deps]
 
-source_file="res://fonts/Stars.ttf"
-dest_files=["res://.godot/imported/Stars.ttf-2452be091683353eee670e34becd69f2.fontdata"]
+source_file="res://fonts/Baloo2.ttf"
+dest_files=["res://.godot/imported/Baloo2.ttf-e8f0ede197875fdde50d18303e3824f5.fontdata"]
 
 [params]
 

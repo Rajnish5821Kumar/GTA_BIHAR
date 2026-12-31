@@ -8,6 +8,8 @@ static var _count := 0
 
 var shirt := Color(0.9, 0.9, 0.85)
 var trousers := Color(0.25, 0.27, 0.35)
+var own_cloth: StandardMaterial3D  # set for the player, whose clothes can change
+var face: Node3D
 var female := false
 var child := false
 var mouth: Node3D
@@ -26,12 +28,14 @@ func _ready() -> void:
 	if child:
 		scale = Vector3.ONE * 0.66
 	var cloth := Kit.mat(shirt.lerp(Color(0.5, 0.47, 0.43), 0.28).darkened(0.08), 0.95)
+	if own_cloth:
+		cloth = own_cloth
 	var pants := Kit.mat(trousers.darkened(0.22), 0.95)
 	var skin := Kit.mat(SKINS[variant % SKINS.size()], 0.6)
 	var hair := Kit.mat(Color(0.03, 0.025, 0.022), 0.55)
 	_trunk = Node3D.new()
 	add_child(_trunk)
-	var face := _joint(_trunk, Vector3(0, -0.215, 0))
+	face = _joint(_trunk, Vector3(0, -0.215, 0))
 	face.scale = Vector3(1.14, 1.1, 1.08)
 	Kit.tower(_trunk, [[0.84, 0.165, 0.115, 0, 0.8], [0.98, 0.155, 0.11, 0, 0.85], [1.12, 0.16, 0.112, 0, 0.85], [1.3, 0.188, 0.12, 0, 0.8],
 		[1.38, 0.196, 0.108, 0.005, 0.9], [1.425, 0.17, 0.09, 0.008, 1], [1.455, 0.115, 0.075, 0.01, 1], [1.48, 0.075, 0.065, 0.01, 1]], cloth)
@@ -100,6 +104,31 @@ func _saree(cloth: Material) -> void:
 	Kit.hull(_trunk, [[-0.012, 0.075, -0.52, 0, 0.3], [0.012, 0.075, -0.52, 0, 0.3]], cloth, Vector3(-0.02, 1.43, -0.128), Vector3(0, 0, 0.32))
 	Kit.hull(_trunk, [[-0.012, 0.085, -0.72, 0, 0.3], [0.012, 0.085, -0.72, 0, 0.3]], cloth, Vector3(-0.1, 1.44, 0.125))
 	Kit.hull(_trunk, [[-0.014, 0.087, -0.74, -0.68, 0.3], [0.014, 0.087, -0.74, -0.68, 0.3]], edge, Vector3(-0.1, 1.44, 0.125))
+
+
+## Dyes the player's clothes and puts on or takes off extras.
+func dress(color: Color, glasses: bool, turban: bool) -> void:
+	own_cloth.albedo_color = color.lerp(Color(0.5, 0.47, 0.43), 0.15).darkened(0.05)
+	for old in ["Glasses", "Turban"]:
+		if face.has_node(old):
+			face.get_node(old).free()
+	if glasses:
+		var g := _joint(face, Vector3.ZERO)
+		g.name = "Glasses"
+		var dark := Kit.mat(Color(0.01, 0.01, 0.012), 0.08, 0.5)
+		for x in [-0.031, 0.031]:
+			Kit.hull(g, [[-0.006, 0.026, -0.019, 0.017, 0.7], [0.006, 0.027, -0.019, 0.018, 0.7]], dark, Vector3(x, 1.66, -0.1))
+			Kit.box(g, Vector3(0.005, 0.006, 0.1), Vector3(x * 2.4, 1.668, -0.05), dark)
+		Kit.box(g, Vector3(0.02, 0.006, 0.006), Vector3(0, 1.666, -0.101), dark)
+	if turban:
+		var t := _joint(face, Vector3.ZERO)
+		t.name = "Turban"
+		var cloth := Kit.mat(Color(0.82, 0.3, 0.04), 0.9)
+		for k in 4:  # wound layers
+			var wide := 0.106 - absf(k - 1.2) * 0.008
+			Kit.tower(t, [[-0.02, wide * 0.86, wide * 0.98, 0, 1], [0.0, wide, wide * 1.12, 0, 1], [0.02, wide * 0.86, wide * 0.98, 0, 1]], cloth, Vector3(0, 1.722 + k * 0.024, 0.008), Vector3(0.05 if k % 2 else -0.05, 0, 0.09 if k % 2 else -0.09))
+		Kit.tower(t, [[1.77, 0.085, 0.095, 0.006, 1], [1.825, 0.05, 0.055, 0.006, 1]], cloth)
+		Kit.hull(t, [[-0.01, 0.035, -0.3, 0, 0.3], [0.01, 0.035, -0.3, 0, 0.3]], cloth, Vector3(0.03, 1.74, 0.105), Vector3(0.1, 0, 0))
 
 
 ## Opens the mouth from 0 (closed) to 1 while a voice line plays.

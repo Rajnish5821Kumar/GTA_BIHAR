@@ -2,7 +2,7 @@
 
 An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessman tak* (from village boy to Bihar's biggest businessman). Built with Godot 4.8 and GDScript.
 
-**Status: version 0.3.0, playable.** Textured, semi-realistic graphics made to run on phones and basic laptops. Models are generated in code.
+**Status: version 0.4.0, playable.** Textured, semi-realistic graphics made to run on phones and basic laptops. Models are generated in code.
 
 | Village | Highway |
 |---|---|
@@ -21,13 +21,29 @@ An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessm
 | Mouse | Look | V | First / third person |
 | Shift | Run | L / H | Lights / horn |
 | Space | Jump / handbrake | Esc | Pause |
-| E | Talk / buy | | Gamepads are also mapped |
+| E | Talk / buy | M | Map; gamepads are also mapped |
 
 Touch controls appear automatically on touchscreens.
 
 Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. Release signing keys are not stored in this repository.
 
 **First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
+
+## New in version 0.4.0: new look and more to do
+
+- **New design** for every screen, inspired by Madhubani painting, with Hindi-friendly lettering and icons
+- **Garage:** engine, brake and mileage upgrades, eight paints, and servicing for both vehicles
+- **Clothes:** eight kurta colours, sunglasses and a pagdi
+- **Map:** press M or open it in the menu; set a marker or take an auto to eight places
+- **Achievements:** 18 goals with rewards, and a daily gift that grows for seven days
+- **Rain** with thunder, a grey sky and slippery roads
+- Speedometer with gear, petrol and condition; phone buttons appear only when they do something
+
+| Main menu | Garage |
+|---|---|
+| ![Menu](docs/menu.jpg) | ![Garage](docs/garage.jpg) |
+| **Map** | **Rain** |
+| ![Map](docs/map.jpg) | ![Rain](docs/rain.jpg) |
 
 ## New in version 0.3.0: 38 districts, 38 levels
 
@@ -91,9 +107,10 @@ Landmarks are simple models inspired by the real places.
 - [x] **0.1** Village, basic city, motorcycle, SUV, one mission
 - [x] **0.2** Save and load, buying a business and property, walking NPCs, traffic
 - [x] **0.3** 38 district levels with ten kinds of game
-- [ ] **0.3.x** Bigger Patna, more vehicles, police, more story missions
-- [ ] **0.4** Multiplayer prototype
-- [ ] **0.5** Android tuning and device testing (a first APK already builds)
+- [x] **0.4** New interface, garage, clothes, map, achievements, rain
+- [ ] **0.5** Bigger Patna, more vehicles, police, more story missions
+- [ ] **0.6** Multiplayer prototype
+- [ ] **0.7** Android tuning and device testing (a first APK already builds)
 - [ ] **Later** Full story, more cities, festivals, 100+ missions
 
 ## Code
@@ -110,6 +127,8 @@ Landmarks are simple models inspired by the real places.
 | `scripts/traffic.gd`, `people.gd` | AI vehicles and walkers |
 | `scripts/audio.gd`, `chatter.gd`, `ambience.gd` | Speech, roadside comments, surroundings |
 | `scripts/districts.gd`, `arena.gd`, `levels.gd` | District list, district maps and the ten games |
+| `scripts/ui.gd`, `menu.gd`, `gauge.gd`, `bigmap.gd` | Visual style, menu pages, speedometer, full map |
+| `scripts/shop.gd`, `awards.gd`, `weather.gd` | Garage and clothes, achievements, rain |
 | `scripts/hud.gd`, `minimap.gd`, `touch.gd` | Interface |
 
 Tests: `GODOT=/path/to/godot tests/run.sh`
@@ -118,7 +137,7 @@ Tests: `GODOT=/path/to/godot tests/run.sh`
 
 Ground, road, wall, roof and bark textures are based on [ambientCG](https://ambientcg.com) materials (CC0). The other textures were made for this game.
 
-Character voices are AI-generated Hindi speech made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Recorded sound effects are CC0; see [audio/CREDITS.md](audio/CREDITS.md). Hindi text uses Noto Sans Devanagari (SIL Open Font License, `fonts/OFL.txt`).
+Character voices are AI-generated Hindi speech made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). Recorded sound effects are CC0; see [audio/CREDITS.md](audio/CREDITS.md). Text uses [Baloo 2](https://github.com/EkType/Baloo2) (SIL Open Font License, `fonts/OFL-Baloo2.txt`) and icons are from [Material Icons](https://github.com/google/material-design-icons) (Apache 2.0).
 
 ## Name
 

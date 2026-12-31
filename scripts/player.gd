@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## On-foot movement plus entering and leaving vehicles.
 
 const Human = preload("res://scripts/human.gd")
+const Shop = preload("res://scripts/shop.gd")
 const WALK := 3.2
 const RUN := 7.0
 const JUMP := 5.2
@@ -24,8 +25,10 @@ func _ready() -> void:
 	_shape.position.y = 0.9
 	add_child(_shape)
 	body = Human.new()
-	body.shirt = Color(0.95, 0.93, 0.85)
+	body.own_cloth = StandardMaterial3D.new()
+	body.own_cloth.roughness = 0.95
 	add_child(body)
+	wear()
 
 
 func _physics_process(delta: float) -> void:
@@ -53,6 +56,10 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		body.rotation.y = lerp_angle(body.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-12.0 * delta))
 	body.animate(Vector2(velocity.x, velocity.z).length(), is_on_floor(), delta)
+
+
+func wear() -> void:
+	body.dress(Shop.CLOTHES[int(Game.outfit.color)][1], int(Game.outfit.chashma) == 2, int(Game.outfit.pagdi) == 2)
 
 
 func nearest_vehicle() -> CharacterBody3D:

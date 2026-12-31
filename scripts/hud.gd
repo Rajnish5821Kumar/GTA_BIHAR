@@ -1,59 +1,114 @@
 extends CanvasLayer
-## HUD, main menu and pause menu.
+## What is on screen while playing, and opening or closing the menu.
 
+const UI = preload("res://scripts/ui.gd")
+const Menu = preload("res://scripts/menu.gd")
 const Minimap = preload("res://scripts/minimap.gd")
 const Touch = preload("res://scripts/touch.gd")
-const Districts = preload("res://scripts/districts.gd")
-const Levels = preload("res://scripts/levels.gd")
-const HELP := "W A S D  move / drive      Mouse  look      Shift  run      Space  jump / handbrake\nE  talk / buy      F  enter or leave vehicle      V  camera      L  lights      H  horn      Esc  pause"
-const QUALITY := ["Graphics: Low (fast)", "Graphics: Medium", "Graphics: High"]
-const TOUCH_HELP := "Left stick  move / drive      Drag right side  look\nTALK / BUY  near Chacha or a business      RIDE  enter or leave vehicle      II  pause"
+const Gauge = preload("res://scripts/gauge.gd")
 
+var main: Node3D
 var world: Node3D
 var player: CharacterBody3D
 var rig: Node3D
 var mission: Node3D
 var business: Node3D
 var levels: Node3D
-var load_game: Callable
-var save_game: Callable
 var clock := ""
 var started := false
+var has_save := false
+var menu: Control
 var _play: Control
-var _menu: Control
-var _start_button: Button
-var _new_button: Button
-var _quality_button: Button
-var _main_page: Control
-var _sound_page: Control
-var _level_page: Control
-var _result_page: Control
-var _level_buttons: Array[Button] = []
-var _level_count: Label
-var _result_title: Label
-var _result_stars: Label
-var _result_text: Label
-var _next_button: Button
-var _leave_button: Button
-var _cross: Label
-var _new_sure := false
-var _has_save := false
 var _touch: Control
 var _money: Label
+var _shown_money := 0.0
 var _time: Label
-var _objective: Label
+var _task: Label
+var _away: Label
+var _prompt_box: PanelContainer
 var _prompt: Label
+var _speech_box: PanelContainer
 var _speech: Label
-var _speed: Label
+var _gauge: Control
 var _health: ProgressBar
 var _stamina: ProgressBar
+var _danger: Panel
+var _cross: Label
+var _toast: PanelContainer
+var _toasts: Array = []
+var _toast_left := 0.0
 var _speech_left := 0.0
 var _had_mouse := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_play = _full(Control.new())
+	var touch := DisplayServer.is_touchscreen_available()
+	_play = Control.new()
+	_play.theme = UI.theme()
+	_play.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_play.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_play)
+	_danger = Panel.new()
+	var edge := UI.box(Color.TRANSPARENT, 0, 0, UI.RED, 46)
+	edge.draw_center = false
+	edge.border_blend = true
+	_danger.add_theme_stylebox_override("panel", edge)
+	_danger.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_danger.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_play.add_child(_danger)
+	_build_corner()
+	_build_money()
+	_build_middle()
+	_gauge = Gauge.new()
+	_play.add_child(_gauge)
+	if touch:  # the bottom corner belongs to the buttons
+		_gauge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_place_gauge(118)
+	else:
+		_gauge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_place_gauge(-206)
+	_touch = Touch.new()
+	_touch.rig = rig
+	_touch.player = player
+	_play.add_child(_touch)
+	_touch.visible = touch
+	has_save = not Game.read_save().is_empty()
+	if has_save:
+		main.load_game()
+	menu = Menu.new()
+	menu.hud = self
+	menu.main = main
+	add_child(menu)
+	_safe_area()
+	get_viewport().size_changed.connect(_safe_area)
+	levels.finished.connect(menu.show_result)
+	Game.message.connect(_on_message)
+	Game.toast.connect(toast)
+	_shown_money = Game.money
+	open_menu()
+
+
+func _place_gauge(top: float) -> void:
+	_gauge.offset_left = -194
+	_gauge.offset_right = -22
+	_gauge.offset_top = top
+	_gauge.offset_bottom = top + 186
+
+
+## Keeps everything clear of a phone's camera notch.
+func _safe_area() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := DisplayServer.get_display_safe_area()
+	var k := get_viewport().get_visible_rect().size.x / maxf(1.0, screen.x)
+	for c: Control in [_play, menu]:
+		c.offset_left = maxf(0.0, safe.position.x) * k
+		c.offset_right = -maxf(0.0, screen.x - safe.end.x) * k
+
+
+func _build_corner() -> void:
 	var map := Minimap.new()
 	map.world = world
 	map.player = player
@@ -61,288 +116,130 @@ func _ready() -> void:
 	map.mission = mission
 	map.business = business
 	map.levels = levels
-	map.position = Vector2(22, 22)
+	map.position = Vector2(22, 18)
 	_play.add_child(map)
-	_health = _bar(Color(0.3, 0.75, 0.3), Vector2(22, 196))
-	_stamina = _bar(Color(0.95, 0.7, 0.2), Vector2(22, 212))
-	_money = _label(34, Color(0.55, 0.95, 0.5), Control.PRESET_TOP_RIGHT, Rect2(-320, 16, 300, 44), HORIZONTAL_ALIGNMENT_RIGHT)
-	_time = _label(20, Color.WHITE, Control.PRESET_TOP_RIGHT, Rect2(-320, 60, 300, 28), HORIZONTAL_ALIGNMENT_RIGHT)
-	_speed = _label(26, Color.WHITE, Control.PRESET_TOP_RIGHT, Rect2(-420, 92, 400, 100), HORIZONTAL_ALIGNMENT_RIGHT)
-	_objective = _label(20, Color(1, 0.88, 0.4), Control.PRESET_TOP_LEFT, Rect2(200, 24, 560, 60), HORIZONTAL_ALIGNMENT_LEFT)
-	_prompt = _label(24, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-300, -120, 600, 40), HORIZONTAL_ALIGNMENT_CENTER)
-	_speech = _label(23, Color.WHITE, Control.PRESET_CENTER_BOTTOM, Rect2(-330, -270, 660, 140), HORIZONTAL_ALIGNMENT_CENTER)
-	_cross = _label(34, Color(1, 0.95, 0.5), Control.PRESET_CENTER, Rect2(-30, -25, 60, 50), HORIZONTAL_ALIGNMENT_CENTER)
-	_cross.text = "+"
-	_cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_touch = Touch.new()
-	_touch.rig = rig
-	_touch.player = player
-	_play.add_child(_touch)
-	_touch.visible = DisplayServer.is_touchscreen_available()
-	_build_menu()
-	levels.finished.connect(_show_result)
-	Game.message.connect(_on_message)
-	Game.money_changed.connect(func(_m: int) -> void: _refresh_money())
-	_refresh_money()
-	_open_menu()
+	_health = _bar("favorite", UI.RED.lightened(0.12), 194)
+	_stamina = _bar("bolt", UI.GOLD, 220)
+	var card := UI.panel(_play, Color(UI.INK, 0.72), 16, 14)
+	card.position = Vector2(206, 20)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col := UI.column(card, 0)
+	_task = UI.label(col, "", 19)
+	_task.custom_minimum_size.x = 340
+	_task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_away = UI.label(col, "", 18, UI.GOLD, 700)
 
 
-func _full(c: Control) -> Control:
-	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(c)
-	return c
-
-
-func _label(size: int, color: Color, preset: int, rect: Rect2, align: int) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	l.add_theme_constant_override("outline_size", 7)
-	l.horizontal_alignment = align as HorizontalAlignment
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_play.add_child(l)
-	l.set_anchors_preset(preset as Control.LayoutPreset)
-	l.offset_left = rect.position.x
-	l.offset_top = rect.position.y
-	l.offset_right = rect.end.x
-	l.offset_bottom = rect.end.y
-	return l
-
-
-func _bar(color: Color, pos: Vector2) -> ProgressBar:
+func _bar(symbol: String, color: Color, y: float) -> ProgressBar:
+	var l := UI.label(_play, UI.icon(symbol), 20, color)
+	l.position = Vector2(20, y - 5)
 	var b := ProgressBar.new()
 	b.show_percentage = false
-	b.position = pos
-	b.custom_minimum_size = Vector2(164, 11)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.55)
-	b.add_theme_stylebox_override("fill", fill)
-	b.add_theme_stylebox_override("background", back)
-	b.add_theme_font_size_override("font_size", 1)
+	b.add_theme_stylebox_override("fill", UI.box(color, 6, 0))
+	b.add_theme_stylebox_override("background", UI.box(Color(UI.INK, 0.72), 6, 0))
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_play.add_child(b)
-	b.size = Vector2(164, 11)
+	b.position = Vector2(46, y + 5)
+	b.size = Vector2(138, 12)
 	return b
 
 
-func _build_menu() -> void:
-	_menu = _full(Control.new())
-	var shade := ColorRect.new()
-	shade.color = Color(0.05, 0.07, 0.06, 0.62)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_menu.add_child(center)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	center.add_child(col)
-	_main_page = col
-	_build_sound_page(center)
-	_build_level_page(center)
-	_build_result_page(center)
-	_menu_text(col, "GTA BIHAR", 84, Color(1, 0.7, 0.15))
-	_menu_text(col, "Gaon ke ladke se Bihar ke sabse bade businessman tak", 24, Color.WHITE)
-	var saved := Game.read_save()
-	_has_save = not saved.is_empty()
-	Game.districts = saved.get("districts", {})
-	_start_button = _menu_button(col, "Start Game", _start)
-	_new_button = _menu_button(col, "New Game", _new_game)
-	_menu_button(col, "38 Zila - Levels", _show_levels)
-	_leave_button = _menu_button(col, "Leave this level", _leave_level)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	col.add_child(row)
-	_quality_button = _menu_button(row, "", _next_quality)
-	_quality_button.text = QUALITY[Game.quality]
-	if not OS.has_feature("mobile"):
-		_menu_button(row, "Fullscreen", _toggle_fullscreen).custom_minimum_size.x = 170
-	_menu_button(row, "Sound", _show_sound.bind(true)).custom_minimum_size.x = 130
-	if not OS.has_feature("web"):
-		_menu_button(col, "Quit", func() -> void: get_tree().quit())
-	_menu_text(col, TOUCH_HELP if DisplayServer.is_touchscreen_available() else HELP, 17, Color(0.85, 0.88, 0.85))
-	_menu_text(col, "Version 0.3.0   |   Voices: Kokoro-82M (AI generated)", 14, Color(0.7, 0.7, 0.7))
+func _build_money() -> void:
+	var col := UI.column(_play, 6)
+	col.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	col.offset_top = 18
+	col.offset_right = -22
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for size in [30, 18]:
+		var p := UI.panel(col, Color(UI.INK, 0.72), 14, 8)
+		p.size_flags_horizontal = Control.SIZE_SHRINK_END
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := UI.label(p, "", size, UI.GOLD if size == 30 else UI.CREAM, 700 if size == 30 else 500)
+		if size == 30:
+			_money = l
+		else:
+			_time = l
 
 
-func _build_sound_page(center: Control) -> void:
-	_sound_page = VBoxContainer.new()
-	_sound_page.add_theme_constant_override("separation", 16)
-	center.add_child(_sound_page)
-	_menu_text(_sound_page, "Sound", 48, Color(1, 0.7, 0.15))
-	for item in [["Master volume", "Master"], ["Dialogue", "Voice"], ["Vehicles", "Vehicle"], ["Surroundings", "Ambience"], ["Music", "Music"]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 20)
-		_sound_page.add_child(row)
-		var name_label := Label.new()
-		name_label.text = item[0]
-		name_label.custom_minimum_size = Vector2(190, 44)
-		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		name_label.add_theme_font_size_override("font_size", 22)
-		row.add_child(name_label)
-		var slider := HSlider.new()
-		slider.max_value = 1.0
-		slider.step = 0.05
-		slider.value = Audio.volumes[item[1]]
-		slider.custom_minimum_size = Vector2(340, 44)
-		slider.value_changed.connect(func(value: float) -> void: Audio.set_volume(item[1], value))
-		row.add_child(slider)
-	_menu_button(_sound_page, "Back", _show_sound.bind(false))
-	_sound_page.visible = false
+func _middle(bottom: float, color: Color) -> PanelContainer:
+	var p := UI.panel(_play, color, 16, 14)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_bottom = bottom
+	p.offset_top = bottom
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
 
 
-func _show_page(page: Control) -> void:
-	for p in [_main_page, _sound_page, _level_page, _result_page]:
-		p.visible = p == page
+func _build_middle() -> void:
+	_speech_box = _middle(-104, Color(UI.INK, 0.8))
+	_speech = UI.label(_speech_box, "", 22)
+	_speech.custom_minimum_size.x = 560
+	_speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_speech.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_box = _middle(-34, UI.GOLD)
+	_prompt = UI.label(_prompt_box, "", 21, UI.INK, 700)
+	_cross = UI.label(_play, "+", 40, UI.GOLD, 700)
+	_cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_cross.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_cross.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_toast = UI.panel(self, Color(UI.INK, 0.96), 18, 16)
+	_toast.theme = UI.theme()
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.z_index = 5
+	_toast.visible = false
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var line := UI.row(_toast, 14)
+	UI.label(line, "", 38, UI.GOLD).name = "Symbol"
+	var words := UI.column(line, -4)
+	words.name = "Words"
+	UI.label(words, "", 22, UI.GOLD, 700)
+	UI.label(words, "", 17, UI.CREAM, 500)
 
 
-func _show_sound(on: bool) -> void:
-	_show_page(_sound_page if on else _main_page)
+## A notice that drops in from the top. Notices wait for each other.
+func toast(title: String, text: String, symbol: String) -> void:
+	_toasts.append([title, text, symbol])
 
 
-func _build_level_page(center: Control) -> void:
-	_level_page = VBoxContainer.new()
-	_level_page.add_theme_constant_override("separation", 10)
-	center.add_child(_level_page)
-	_menu_text(_level_page, "38 ZILA, 38 LEVEL", 40, Color(1, 0.7, 0.15))
-	_level_count = _menu_text(_level_page, "", 20, Color.WHITE)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1010, 480)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_level_page.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(grid)
-	for i in Districts.LIST.size():
-		var b := _menu_button(grid, "", _start_level.bind(i))
-		b.custom_minimum_size = Vector2(240, 92)
-		b.add_theme_font_size_override("font_size", 18)
-		b.mouse_filter = Control.MOUSE_FILTER_PASS  # lets a finger drag scroll the list
-		_level_buttons.append(b)
-	_menu_button(_level_page, "Back", _show_sound.bind(false))
-	_level_page.visible = false
-
-
-func _show_levels() -> void:
-	for i in _level_buttons.size():
-		var d := Districts.info(i)
-		var b := _level_buttons[i]
-		var open: bool = Levels.is_open(i)
-		b.disabled = not open
-		b.text = "%d. %s\n%s\n%s" % [i + 1, d.name, Districts.KINDS[d.game], star_text(Levels.stars(i)) if open else "Band hai (locked)"]
-	_level_count.text = "Jeete: %d / 38      Stars: %d / 114" % [Levels.won_count(), Levels.star_total()]
-	_show_page(_level_page)
-	for i in _level_buttons.size():
-		if Levels.is_open(i) and Levels.stars(i) == 0:
-			_level_buttons[i].grab_focus.call_deferred()
-			break
-
-
-static func star_text(n: int) -> String:
-	return "★".repeat(n) + "☆".repeat(3 - n)
-
-
-func _start_level(i: int) -> void:
-	if not started and _has_save:
-		load_game.call()
-	_speech_left = 0.0
-	levels.begin(i)
-	resume()
-
-
-func _leave_level() -> void:
-	levels.stop()
-	_speech_left = 0.0
-	resume()
-
-
-func _build_result_page(center: Control) -> void:
-	_result_page = VBoxContainer.new()
-	_result_page.add_theme_constant_override("separation", 14)
-	center.add_child(_result_page)
-	_result_title = _menu_text(_result_page, "", 46, Color(1, 0.7, 0.15))
-	_result_stars = _menu_text(_result_page, "", 72, Color(1, 0.85, 0.2))
-	_result_text = _menu_text(_result_page, "", 22, Color.WHITE)
-	_next_button = _menu_button(_result_page, "Next district", func() -> void: _start_level(levels.index + 1))
-	_menu_button(_result_page, "Play again", func() -> void: _start_level(levels.index))
-	_menu_button(_result_page, "All districts", _show_levels)
-	_menu_button(_result_page, "Back to free roam", _leave_level)
-	_result_page.visible = false
-
-
-func _show_result(won: bool, stars: int, reward: int) -> void:
-	_open_menu()
-	_result_title.text = "%s JEET LIYA!" % levels.info.name.to_upper() if won else "%s - PHIR SE KOSHISH KARO" % levels.info.name.to_upper()
-	_result_stars.text = star_text(stars)
-	_result_text.text = "Inaam: Rs %d      Jeete: %d / 38" % [reward, Levels.won_count()]
-	_next_button.visible = levels.index < 37 and Levels.is_open(levels.index + 1)
-	_show_page(_result_page)
-	(_next_button if won and _next_button.visible else _result_page.get_child(4)).grab_focus()
-
-
-func _menu_text(parent: Control, words: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = words
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	parent.add_child(l)
-	return l
-
-
-func _menu_button(parent: Control, words: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = words
-	b.custom_minimum_size = Vector2(300, 52)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", 24)
-	b.pressed.connect(action)
-	parent.add_child(b)
-	return b
-
-
-func _start() -> void:
-	if not started and _has_save:
-		load_game.call()
-	resume()
-
-
-func _new_game() -> void:
-	if not _new_sure:
-		_new_sure = true
-		_new_button.text = "Purana game mit jayega. Pakka?"
+func _run_toasts(delta: float) -> void:
+	_toast_left -= delta
+	if _toast_left > 0.0:
 		return
-	Game.districts = {}
+	_toast.visible = not _toasts.is_empty()
+	if _toasts.is_empty():
+		return
+	var t: Array = _toasts.pop_front()
+	_toast_left = 3.2
+	(_toast.find_child("Symbol", true, false) as Label).text = UI.icon(t[2])
+	var words := _toast.find_child("Words", true, false)
+	(words.get_child(0) as Label).text = t[0]
+	(words.get_child(1) as Label).text = t[1]
+	_toast.reset_size()
+	_toast.offset_top = -90
+	_toast.offset_bottom = -90
+	create_tween().tween_method(func(y: float) -> void:
+		_toast.offset_top = y
+		_toast.offset_bottom = y, -90.0, 122.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# --- Menu -------------------------------------------------------------------
+
+func start() -> void:
 	resume()
 
 
-func _next_quality() -> void:
-	Game.set_quality((Game.quality + 1) % 3)
-	_quality_button.text = QUALITY[Game.quality]
-
-
-func _toggle_fullscreen() -> void:
-	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
-
-
-func _open_menu() -> void:
-	_show_sound(false)
-	save_game.call()
+func open_menu() -> void:
+	main.save_game()
 	get_tree().paused = true
-	_menu.visible = true
+	menu.visible = true
 	_play.visible = false
 	_touch.release()
-	_start_button.text = "Continue" if started or _has_save else "Start Game"
-	_quality_button.text = QUALITY[Game.quality]
-	_new_button.visible = _has_save and not started
-	_leave_button.visible = levels.active
-	_start_button.grab_focus()
+	menu.show_page("main")
+	menu.start_button.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -350,7 +247,8 @@ func resume() -> void:
 	if levels.over:
 		levels.stop()
 	started = true
-	_menu.visible = false
+	rig.camera.make_current()
+	menu.visible = false
 	_play.visible = true
 	get_tree().paused = false
 	if not DisplayServer.is_touchscreen_available():
@@ -363,46 +261,49 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event.is_action_pressed("pause"):
-		if _menu.visible and not _main_page.visible:
-			_go_back()
-		elif _menu.visible and started:
+		if menu.visible and menu.page != "main":
+			if menu.page != "loading":
+				menu.go_back()
+		elif menu.visible and started:
 			resume()
-		elif not _menu.visible:
-			_open_menu()
-
-
-## From a sub-page to the main menu; a finished level is left first.
-func _go_back() -> void:
-	if levels.over:
-		_leave_level()
-	else:
-		_show_page(_main_page)
+		elif not menu.visible:
+			open_menu()
+	elif event.is_action_pressed("map") and not levels.active:
+		if not menu.visible:
+			open_menu()
+			menu.show_page("map")
+		elif menu.page == "map" and started:
+			resume()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and started:
-		save_game.call()
-	if what == NOTIFICATION_APPLICATION_PAUSED and _menu and not _menu.visible:
-		_open_menu()
-	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu:  # Android Back button
-		if _menu.visible and not _main_page.visible:
-			_go_back()
-		elif _menu.visible:
+		main.save_game()
+	if what == NOTIFICATION_APPLICATION_PAUSED and menu and not menu.visible:
+		open_menu()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and menu:  # Android Back button
+		if menu.visible and menu.page != "main":
+			menu.go_back()
+		elif menu.visible:
 			get_tree().quit()
 		else:
-			_open_menu()
+			open_menu()
 
+
+# --- While playing ------------------------------------------------------------
 
 func _on_message(text: String, seconds: float) -> void:
 	_speech.text = text
 	_speech_left = seconds
+	_speech_box.reset_size()
 
 
-func _refresh_money() -> void:
-	_money.text = "Rs %d" % Game.money
+func clear_speech() -> void:
+	_speech_left = 0.0
 
 
 func _process(delta: float) -> void:
+	_run_toasts(delta)
 	if get_tree().paused:
 		_had_mouse = false
 		return
@@ -410,33 +311,48 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_had_mouse = true
 	elif _had_mouse and OS.has_feature("web"):
-		_open_menu()
+		open_menu()
 		return
 	_speech_left -= delta
-	_speech.visible = _speech_left > 0.0
+	_speech_box.visible = _speech_left > 0.0
 	_health.value = Game.health
 	_stamina.value = Game.stamina
+	_danger.modulate.a = clampf((45.0 - Game.health) / 45.0, 0.0, 0.8)
+	_shown_money = Game.money if absf(_shown_money - Game.money) < 1.0 else lerpf(_shown_money, Game.money, 1.0 - exp(-7.0 * delta))
+	_money.text = UI.money(roundi(_shown_money))
 	var income: int = business.hourly_income()
-	_time.text = clock if income == 0 else "+Rs %d / ghanta    %s" % [income, clock]
+	_time.text = clock if income == 0 else "+%s / ghanta    %s" % [UI.money(income), clock]
 	_cross.visible = levels.active and levels.info.game == "target"
 	var task: Node3D = levels if levels.active else mission
-	var away := player.global_position.distance_to(task.target())
-	_objective.text = "%s\n%d m" % [task.objective(), away]
+	_task.text = task.objective()
+	_away.text = "%s %d m" % [UI.icon("location_on"), player.global_position.distance_to(task.target())]
+	if Game.waypoint != Vector3.INF and not levels.active:
+		var gap := player.global_position.distance_to(Game.waypoint)
+		_away.text += "      %s %d m" % [UI.icon("flag"), gap]
+		if gap < 10.0:
+			Game.waypoint = Vector3.INF
+			toast("Pahunch gaye!", "Aapka nishan yahin tha", "flag")
 	var v: CharacterBody3D = player.vehicle
-	_speed.visible = v != null
-	_prompt.text = ""
-	if v:
-		_speed.text = "%d km/h\n%s\nFuel %d%%   Damage %d%%" % [absf(v.speed()) * 3.6, v.spec.title, v.fuel, v.damage]
-	elif levels.active:
-		if levels.info.game in ["cricket", "target"]:
-			_prompt.text = "[E] %s" % ("Balla ghumao" if levels.info.game == "cricket" else "Patthar maaro")
-	elif mission.can_talk():
-		_prompt.text = "[E] Chacha se baat karo"
-	elif business.prompt() != "":
-		_prompt.text = business.prompt()
-	else:
-		var near: CharacterBody3D = player.nearest_vehicle()
-		if near:
-			_prompt.text = "[F] %s" % near.spec.title
+	_gauge.visible = v != null
+	_gauge.vehicle = v
+	var words := _hint()
+	_touch.can_act = words.begins_with("[E]")
 	if _touch.visible:
-		_prompt.text = _prompt.text.replace("[E] Chacha", "[TALK] Chacha").replace("[E] Balla", "[TALK] Balla").replace("[E] Patthar", "[TALK] Patthar").replace("[E]", "[BUY]").replace("[F]", "[RIDE]")
+		words = words.replace("[E]", "[TALK]" if "Chacha" in words else "[OK]").replace("[F]", "[RIDE]")
+	if words != _prompt.text:
+		_prompt.text = words
+		_prompt_box.reset_size()
+	_prompt_box.visible = words != ""
+
+
+func _hint() -> String:
+	if player.vehicle:
+		return ""
+	if levels.active:
+		return {"cricket": "[E] Balla ghumao", "target": "[E] Patthar maaro"}.get(levels.info.game, "")
+	if mission.can_talk():
+		return "[E] Chacha se baat karo"
+	if business.prompt() != "":
+		return business.prompt()
+	var near: CharacterBody3D = player.nearest_vehicle()
+	return "[F] %s" % near.spec.title if near else ""

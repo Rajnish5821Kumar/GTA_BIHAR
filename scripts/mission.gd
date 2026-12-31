@@ -128,6 +128,7 @@ func _finish() -> void:
 	bike.cargo.visible = false
 	var reward := FIRST_REWARD if completed == 0 else REPEAT_REWARD
 	completed += 1
+	Game.bump("missions")
 	Game.add_money(reward)
 	Game.save_wanted.emit()
 	Game.say("MISSION PASSED   +Rs %d\nगुप्ता जी: बहुत बढ़िया! सामने खड़ी गाड़ी भी चला के देखो।\n(Well done! Try the SUV parked nearby.)" % reward, 8.0, "gupta_thanks", world.speakers.gupta)

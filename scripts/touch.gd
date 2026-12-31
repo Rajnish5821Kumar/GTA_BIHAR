@@ -1,10 +1,12 @@
 extends Control
 ## On-screen controls for phones: left stick, right-side look area, action buttons.
 
+const UI = preload("res://scripts/ui.gd")
 const STICK := 90.0
 
 var rig: Node3D
 var player: CharacterBody3D
+var can_act := false
 var _stick_id := -1
 var _look_id := -1
 var _center := Vector2.ZERO
@@ -15,13 +17,13 @@ var _buttons: Array[TouchScreenButton] = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for b in [["JUMP\nBRAKE", "jump"], ["RUN", "sprint"], ["TALK\nBUY", "interact"], ["RIDE", "vehicle"], ["HORN", "horn"], ["VIEW", "camera"], ["LIGHT", "lights"], ["II", "pause"]]:
-		_buttons.append(_button(b[0], b[1]))
+	for b in [["arrow_upward", "JUMP", "jump"], ["directions_run", "RUN", "sprint"], ["chat", "TALK", "interact"], ["two_wheeler", "RIDE", "vehicle"], ["campaign", "HORN", "horn"], ["visibility", "VIEW", "camera"], ["highlight", "LIGHT", "lights"], ["pause", "", "pause"]]:
+		_buttons.append(_button(b[0], b[1], b[2]))
 	resized.connect(_layout)
 	_layout()
 
 
-func _button(title: String, action: String) -> TouchScreenButton:
+func _disc(color: Color) -> GradientTexture2D:
 	var tex := GradientTexture2D.new()
 	tex.width = 92
 	tex.height = 92
@@ -29,21 +31,51 @@ func _button(title: String, action: String) -> TouchScreenButton:
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.92, 1.0])
-	g.colors = PackedColorArray([Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.55), Color(0, 0, 0, 0)])
+	g.offsets = PackedFloat32Array([0.0, 0.88, 0.89, 0.96, 1.0])
+	g.colors = PackedColorArray([color, color, Color(UI.CREAM, 0.75), Color(UI.CREAM, 0.75), Color(UI.CREAM, 0)])
 	tex.gradient = g
+	return tex
+
+
+func _button(symbol: String, title: String, action: String) -> TouchScreenButton:
 	var b := TouchScreenButton.new()
-	b.texture_normal = tex
+	b.texture_normal = _disc(Color(UI.INK, 0.62))
+	b.texture_pressed = _disc(Color(UI.GOLD, 0.85))
 	b.action = action
 	add_child(b)
-	var l := Label.new()
-	l.text = title
-	l.size = Vector2(92, 92)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 16)
-	b.add_child(l)
+	var words := UI.label(b, UI.icon(symbol), 38)
+	words.name = "Symbol"
+	words.size = Vector2(92, 74 if title != "" else 92)
+	var small := UI.label(b, title, 14, UI.CREAM, 700)
+	small.name = "Title"
+	small.position.y = 58
+	small.size = Vector2(92, 22)
+	for l in [words, small]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return b
+
+
+func _show(n: int, on: bool, symbol := "", title := "") -> void:
+	var b := _buttons[n]
+	if b.visible != on:
+		b.visible = on
+	if title != "" and b.get_node("Title").text != title:
+		b.get_node("Title").text = title
+		b.get_node("Symbol").text = UI.icon(symbol)
+
+
+## Only the buttons that do something right now are shown.
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	var v: CharacterBody3D = player.vehicle
+	_show(0, true, "stop_circle" if v else "arrow_upward", "BRAKE" if v else "JUMP")
+	_show(1, v == null)
+	_show(2, can_act)
+	_show(3, v != null or player.nearest_vehicle() != null, "exit_to_app" if v else "two_wheeler", "UTRO" if v else "RIDE")
+	_show(4, v != null)
+	_show(6, v != null)
 
 
 func _layout() -> void:
@@ -78,7 +110,7 @@ func _input(event: InputEvent) -> void:
 
 func _on_button(at: Vector2) -> bool:
 	for b in _buttons:
-		if Rect2(b.position, Vector2(92, 92)).has_point(at):
+		if b.visible and Rect2(b.position, Vector2(92, 92)).has_point(at):
 			return true
 	return false
 
@@ -107,5 +139,6 @@ func _axis(action: String, amount: float) -> void:
 
 
 func _draw() -> void:
-	draw_circle(_center, STICK, Color(0, 0, 0, 0.3))
-	draw_circle(_center + _knob, 38, Color(1, 1, 1, 0.45))
+	draw_circle(_center, STICK, Color(UI.INK, 0.4))
+	draw_arc(_center, STICK, 0, TAU, 48, Color(UI.CREAM, 0.6), 3, true)
+	draw_circle(_center + _knob, 38, Color(UI.CREAM, 0.6))

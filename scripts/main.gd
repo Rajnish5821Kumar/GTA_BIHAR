@@ -14,8 +14,17 @@ const Business = preload("res://scripts/business.gd")
 const Chatter = preload("res://scripts/chatter.gd")
 const Ambience = preload("res://scripts/ambience.gd")
 const Levels = preload("res://scripts/levels.gd")
+const Shop = preload("res://scripts/shop.gd")
 const Kit = preload("res://scripts/kit.gd")
+const Awards = preload("res://scripts/awards.gd")
+const Weather = preload("res://scripts/weather.gd")
 const DAY_SECONDS := 1200.0
+const PLACES := [  # name, where an auto drops you, icon
+	["Hamar Ghar", Vector3(-20, 0, -8), "home"], ["Sudhir Dairy", Vector3(-74, 0, -5.5), "storefront"],
+	["Petrol Pump", Vector3(341, 0, 8), "local_gas_station"], ["Gupta Ji Chai", Vector3(770, 0, -7), "storefront"],
+	["Bada Maidan", Vector3(865, 0, 10), "location_on"], ["Railway Station", Vector3(955, 0, -14), "location_on"],
+	["Golghar", Vector3(775, 0, 101), "location_on"], ["Ganga Ghat", Vector3(820, 0, 216), "water_drop"],
+]
 
 var hour := 8.0
 var world: Node3D
@@ -31,6 +40,8 @@ var business: Node3D
 var chatter: Node
 var ambience: Node3D
 var levels: Node3D
+var weather: Node3D
+var awards: Node
 var _sun: DirectionalLight3D
 var _env: Environment
 var _sky: ProceduralSkyMaterial
@@ -88,11 +99,15 @@ func _ready() -> void:
 	levels.main = self
 	levels.player = player
 	add_child(levels)
+	weather = Weather.new()
+	weather.main = self
+	add_child(weather)
+	awards = Awards.new()
+	add_child(awards)
 	Game.load_quality()
 	hud = Hud.new()
 	hud.business = business
-	hud.load_game = load_game
-	hud.save_game = save_game
+	hud.main = self
 	hud.world = world
 	hud.player = player
 	hud.rig = rig
@@ -158,6 +173,16 @@ func _update_sky() -> void:
 	_sky.sky_cover_modulate = Color(0.12, 0.12, 0.17).lerp(Color(0.95, 0.96, 1.0), day).lerp(Color(1.0, 0.6, 0.45), dusk * 0.7)
 	_sky.ground_horizon_color = horizon
 	_sky.ground_bottom_color = horizon.darkened(0.3)
+	var wet: float = weather.wet
+	if wet > 0.0:  # low grey cloud while it rains
+		var grey := Color(0.36, 0.4, 0.45) * lerpf(0.12, 1.0, day)
+		horizon = horizon.lerp(grey.lightened(0.15), wet * 0.85)
+		_sky.sky_top_color = _sky.sky_top_color.lerp(grey, wet * 0.85)
+		_sky.sky_horizon_color = horizon
+		_sky.ground_horizon_color = horizon
+		_sky.sky_cover_modulate = _sky.sky_cover_modulate.lerp(grey, wet * 0.8)
+		_sun.light_energy *= 1.0 - 0.7 * wet
+	_env.fog_density = 0.0012 + 0.003 * wet
 	_env.fog_light_color = horizon
 	_env.ambient_light_color = Color(0.35, 0.42, 0.7).lerp(Color(0.8, 0.84, 0.9), day)
 	_env.ambient_light_energy = lerpf(0.4, 0.42, day)
@@ -240,15 +265,64 @@ func _respawn() -> void:
 	Game.say("आप घायल हो गए थे। Doctor ka kharcha: Rs %d\n(You were injured and treated at home.)" % bill, 5.0, "injured")
 
 
-func save_game() -> void:
+func fare(to: Vector3) -> int:
+	var gap := player.global_position.distance_to(to)
+	return 0 if gap < 12.0 else 10 + int(gap * 0.05)
+
+
+## An auto-rickshaw ride: pay, arrive on foot, half an hour later.
+func travel(place: Array) -> bool:
+	if levels.active or fare(place[1]) == 0 or not Game.spend(fare(place[1])):
+		return false
+	if player.vehicle:
+		player.vehicle.velocity = Vector3.ZERO
+		player.toggle_vehicle()
+	player.global_position = place[1] + Vector3(0, 0.1, 0)
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	var before := int(hour)
+	hour = fposmod(hour + 0.5, 24.0)
+	if int(hour) != before:
+		business.pay_hour()
+	return true
+
+
+func apply_looks() -> void:
+	for v in [bike, suv, levels.ride]:
+		if v:
+			v.apply_garage()
+	player.wear()
+
+
+func new_game() -> void:
+	Game.reset()
+	hour = 8.0
+	mission.completed = 0
+	mission.step = mission.Step.TALK
+	bike.cargo.visible = false
+	bike.park_at(World.BIKE_SPOT, -PI / 2)
+	suv.park_at(Vector3(796, 0.1, -8.5), -PI / 2)
+	for v in [bike, suv]:
+		v.fuel = 100.0
+		v.damage = 0.0
+	player.global_position = World.HOME + Vector3(0, 0.1, 0)
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	apply_looks()
+	business.refresh()
+	refresh_sky()
+
+
+func save_game(force := false) -> void:
 	_save_in = 20.0
-	if not hud.started or (Game.health <= 0.0 and not levels.active):
+	if not (hud.started or force) or (Game.health <= 0.0 and not levels.active):
 		return
 	var spot: Vector3 = player.exit_spot(player.vehicle) if player.vehicle else player.global_position
 	if levels.active:  # save the place and time from before the level
 		spot = levels.home
 	var data := {
-		"districts": Game.districts,
+		"districts": Game.districts, "garage": Game.garage, "outfit": Game.outfit,
+		"stats": Game.stats, "awards": Game.awards, "gift_day": Game.gift_day,
 		"version": 1, "money": Game.money, "health": 100.0 if levels.active else Game.health,
 		"hour": levels.home_hour if levels.active else hour,
 		"owned": Game.owned, "missions": mission.completed, "player": [spot.x, spot.y, spot.z],
@@ -271,6 +345,14 @@ func load_game() -> void:
 		if Business.LIST.has(id):
 			Game.owned[id] = clampi(int(data.owned[id]), 0, Business.MAX_LEVEL)
 	Game.districts = data.get("districts", {})
+	Game.garage = Shop.fresh_garage()  # saves from older versions have none of these
+	Game.garage.merge(data.get("garage", {}), true)
+	Game.outfit = Shop.fresh_outfit()
+	Game.outfit.merge(data.get("outfit", {}), true)
+	Game.stats = data.get("stats", {"missions": float(data.missions)})
+	Game.awards = data.get("awards", {})
+	Game.gift_day = data.get("gift_day", "")
+	apply_looks()
 	hour = data.hour
 	mission.completed = int(data.missions)
 	mission.step = mission.Step.DONE if mission.completed > 0 else mission.Step.TALK

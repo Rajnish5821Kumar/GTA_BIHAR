@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const Kit = preload("res://scripts/kit.gd")
 const Models = preload("res://scripts/models.gd")
+const Shop = preload("res://scripts/shop.gd")
 const SPECS := {
 	"bike": {
 		"title": "Raftaar 150", "open": true, "width": 0.8, "length": 2.1, "height": 1.1,
@@ -40,10 +41,13 @@ var _since_start := 0.0
 var _shift_dip := 0.0
 var _horn: AudioStreamPlayer3D
 var _last_speed := 0.0
+var _paint := StandardMaterial3D.new()  # this vehicle only, so it can be repainted
 
 
 func _ready() -> void:
-	spec = SPECS[kind]
+	_paint.roughness = 0.28
+	_paint.metallic = 0.4
+	apply_garage()
 	add_to_group("vehicles")
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -65,6 +69,17 @@ func _ready() -> void:
 	for w in _wheels:
 		Kit.merge(w)
 	_build_sounds()
+
+
+## Paint and upgrades bought in the garage.
+func apply_garage() -> void:
+	var g: Dictionary = Game.garage[kind]
+	spec = SPECS[kind].duplicate()
+	spec.accel *= 1.0 + 0.13 * int(g.engine)
+	spec.top *= 1.0 + 0.06 * int(g.engine)
+	spec.brake *= 1.0 + 0.16 * int(g.brake)
+	spec.burn *= 1.0 - 0.2 * int(g.tank)
+	_paint.albedo_color = Shop.PAINTS[int(g.paint)][1] if int(g.paint) >= 0 else Color(0.5, 0.52, 0.54)
 
 
 func speed() -> float:
@@ -114,13 +129,16 @@ func _physics_process(delta: float) -> void:
 			fwd_speed = maxf(fwd_speed + throttle * power * delta, -7.0)
 	else:
 		fwd_speed = move_toward(fwd_speed, 0.0, (1.0 + absf(fwd_speed) * 0.08) * delta)
-	side_speed *= exp(-(1.8 if handbrake and driver else spec.grip) * delta)
+	side_speed *= exp(-(1.8 if handbrake and driver else spec.grip * (1.0 - 0.45 * Game.wet)) * delta)
 	fuel = maxf(0.0, fuel - absf(fwd_speed) * delta * spec.burn)
 
 	var vertical := velocity.y - 14.0 * delta
 	velocity = forward * fwd_speed + right * side_speed
 	velocity.y = vertical if not is_on_floor() else -0.5
 	var before := Vector2(velocity.x, velocity.z).length()
+	if driver:
+		Game.bump("km", before * delta / 1000.0)
+		Game.best("top_speed", before * 3.6)
 	move_and_slide()
 	var lost := before - Vector2(velocity.x, velocity.z).length()
 	if lost > 4.0:
@@ -253,7 +271,7 @@ func _lamp(pos: Vector3) -> void:
 
 
 func _build_bike() -> void:
-	var paint := Models.paint(Color(0.5, 0.03, 0.03))
+	var paint := _paint
 	var dark := Kit.mat(Color(0.06, 0.06, 0.065), 0.65)
 	var steel := Kit.mat(Color(0.7, 0.7, 0.72), 0.2, 0.85)
 	_wheel(Vector3(0, 0.34, -0.72), 0.34, 0.1, true)
@@ -293,7 +311,7 @@ func _build_bike() -> void:
 
 
 func _build_suv() -> void:
-	Models.car(_visual, 4.5, 1.86, 1.86, Models.paint(Color(0.5, 0.52, 0.54)), _brake_mat, true)
+	Models.car(_visual, 4.5, 1.86, 1.86, _paint, _brake_mat, true)
 	var dark := Kit.mat(Color(0.07, 0.07, 0.075), 0.7)
 	for x in [-0.62, 0.62]:  # roof rails
 		Kit.cyl(_visual, 0.025, 0.025, 1.9, Vector3(x, 1.92, 0.75), dark, Vector3(PI / 2, 0, 0))

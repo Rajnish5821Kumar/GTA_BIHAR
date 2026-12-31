@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bovr5l6ljx4w1"
-path="res://.godot/imported/NotoSansDevanagari.ttf-d124cda13e87af5d7948686d7a76bb35.fontdata"
+uid="uid://dmqpme4rcu28p"
+path="res://.godot/imported/Icons.ttf-69e559a3d3ee70b090980cffaf82fc24.fontdata"
 
 [deps]
 
-source_file="res://fonts/NotoSansDevanagari.ttf"
-dest_files=["res://.godot/imported/NotoSansDevanagari.ttf-d124cda13e87af5d7948686d7a76bb35.fontdata"]
+source_file="res://fonts/Icons.ttf"
+dest_files=["res://.godot/imported/Icons.ttf-69e559a3d3ee70b090980cffaf82fc24.fontdata"]
 
 [params]
 

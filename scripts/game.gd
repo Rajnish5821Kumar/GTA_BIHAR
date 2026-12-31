@@ -5,19 +5,33 @@ signal money_changed(amount: int)
 signal message(text: String, seconds: float)
 signal player_down
 signal save_wanted
+signal toast(title: String, text: String, icon: String)
+
+const UI = preload("res://scripts/ui.gd")
+const Shop = preload("res://scripts/shop.gd")
 
 var money := 150
 var health := 100.0
 var stamina := 100.0
 var owned := {}  # business id -> level
 var districts := {}  # district id -> stars won, 1 to 3
+var garage := Shop.fresh_garage()
+var outfit := Shop.fresh_outfit()
+var stats := {}  # totals used by the achievements
+var awards := {}
+var gift_day := ""
+var wet := 0.0  # rain on the road, 0 to 1
+var waypoint := Vector3.INF
+var look_speed := 1.0
 var quality := 2  # 0 low, 1 medium, 2 high
 var save_path := "user://save.json"  # tests use their own file
 
 
 func _ready() -> void:
 	# Lets every label show Hindi (Devanagari) text on all devices.
-	ThemeDB.get_default_theme().default_font.fallbacks = [load("res://fonts/NotoSansDevanagari.ttf"), load("res://fonts/Stars.ttf")]
+	ThemeDB.get_default_theme().default_font = UI.font()
+	ThemeDB.fallback_font = UI.font()
+	_bind("map", [KEY_M], -1, 0.0, JOY_BUTTON_BACK)
 	_bind("forward", [KEY_W, KEY_UP], JOY_AXIS_LEFT_Y, -1.0)
 	_bind("back", [KEY_S, KEY_DOWN], JOY_AXIS_LEFT_Y, 1.0)
 	_bind("left", [KEY_A, KEY_LEFT], JOY_AXIS_LEFT_X, -1.0)
@@ -74,6 +88,7 @@ func load_quality() -> void:
 	var config := ConfigFile.new()
 	var normal := 1 if OS.has_feature("mobile") or OS.has_feature("web") else 2
 	config.load("user://settings.cfg")
+	look_speed = clampf(float(config.get_value("controls", "look", 1.0)), 0.4, 2.0)
 	set_quality(int(config.get_value("graphics", "quality", normal)), false)
 
 
@@ -94,7 +109,77 @@ func set_quality(level: int, remember := true) -> void:
 		config.save("user://settings.cfg")
 
 
+func set_look_speed(value: float) -> void:
+	look_speed = value
+	var config := ConfigFile.new()
+	config.load("user://settings.cfg")
+	config.set_value("controls", "look", value)
+	config.save("user://settings.cfg")
+
+
+## Back to the very beginning, for New Game. Settings are kept.
+func reset() -> void:
+	money = 150
+	health = 100.0
+	stamina = 100.0
+	owned = {}
+	districts = {}
+	garage = Shop.fresh_garage()
+	outfit = Shop.fresh_outfit()
+	stats = {}
+	awards = {}
+	gift_day = ""
+	waypoint = Vector3.INF
+	money_changed.emit(money)
+
+
+func bump(stat: String, amount := 1.0) -> void:
+	stats[stat] = float(stats.get(stat, 0.0)) + amount
+
+
+func best(stat: String, value: float) -> void:
+	stats[stat] = maxf(float(stats.get(stat, 0.0)), value)
+
+
+func spend(amount: int) -> bool:
+	if money < amount:
+		return false
+	add_money(-amount)
+	return true
+
+
+# --- Daily gift ---
+
+func _day(offset := 0) -> String:
+	var now: float = Time.get_unix_time_from_system() + int(Time.get_time_zone_from_system().bias) * 60 + offset * 86400
+	return Time.get_date_string_from_unix_time(int(now))
+
+
+func gift_ready() -> bool:
+	return gift_day != _day()
+
+
+func _next_streak() -> int:
+	return int(stats.get("gift_streak", 0)) + 1 if gift_day == _day(-1) else 1
+
+
+func gift_amount() -> int:
+	return 50 + 50 * mini(_next_streak(), 7)
+
+
+func take_gift() -> int:
+	if not gift_ready():
+		return 0
+	var amount := gift_amount()
+	stats["gift_streak"] = _next_streak()
+	gift_day = _day()
+	add_money(amount)
+	return amount
+
+
 func add_money(amount: int) -> void:
+	if amount > 0:
+		bump("earned", amount)
 	money = maxi(0, money + amount)
 	money_changed.emit(money)
 

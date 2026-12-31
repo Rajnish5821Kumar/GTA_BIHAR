@@ -30,6 +30,7 @@ func _ready() -> void:
 
 
 func look(motion: Vector2) -> void:
+	motion *= Game.look_speed
 	yaw = wrapf(yaw - motion.x, -PI, PI)
 	pitch = clampf(pitch - motion.y, -1.2, 0.5)
 	_idle = 0.0

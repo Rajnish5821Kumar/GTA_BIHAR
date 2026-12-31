@@ -143,6 +143,28 @@ func keep_loop(p: AudioStreamPlayer3D, listener: Vector3) -> void:
 		p.play(randf() * p.stream.get_length())
 
 
+var _ui: AudioStreamPlayer
+
+
+func click() -> void:
+	_ui_sound("click", -6.0)
+
+
+func ding() -> void:
+	_ui_sound("gate", -4.0)
+
+
+func _ui_sound(title: String, db: float) -> void:
+	if _ui == null:
+		_ui = AudioStreamPlayer.new()
+		_ui.process_mode = Node.PROCESS_MODE_ALWAYS
+		_ui.max_polyphony = 3
+		add_child(_ui)
+	_ui.stream = sfx(title)
+	_ui.volume_db = db
+	_ui.play()
+
+
 ## Makes a 3D sound player attached to something in the world.
 func emitter(parent: Node3D, stream: AudioStream, bus: String, reach: float, db := 0.0, size := 6.0) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()

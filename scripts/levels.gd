@@ -247,6 +247,8 @@ func _end(won: bool, got := 0) -> void:
 		reward = 30 + better * (60 + index * 6)
 		Game.districts[info.id] = maxi(got, stars(index))
 		Game.add_money(reward)
+		if info.game == "chase":
+			Game.bump("thieves")
 		var all_done := won_count() == Districts.LIST.size() and better > 0
 		Game.say("शाबाश बबुआ! %s जीत लिए!   +Rs %d\n(%s complete!)" % [info.hindi, reward, info.name], 4.0, "lv_final" if all_done else "lv_win")
 	else:
@@ -630,6 +632,7 @@ func _after_ball(runs: int) -> void:
 		var power: float = {6: 27.0, 4: 22.0, 2: 13.0, 1: 8.0}[runs]
 		_hit_dir = ahead.rotated(Vector3.UP, sin(_shots * 2.3) * 0.8) * power + Vector3(0, power * (0.55 if runs == 6 else 0.16), 0)
 	if runs == 6:
+		Game.bump("sixes")
 		Game.say("छक्का! कमाल कर दिया!\n(SIX!)", 1.5, "lv_six")
 	elif runs == 0:
 		_sound("pot")
@@ -712,6 +715,7 @@ func _break_pot(stand: Node3D) -> void:
 	if not active or not is_instance_valid(stand):
 		return
 	score += 1
+	Game.bump("pots")
 	_sound("pot")
 	stand.get_node("Pot").queue_free()
 	for k in 6:
