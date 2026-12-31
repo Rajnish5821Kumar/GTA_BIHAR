@@ -180,6 +180,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED and _menu and not _menu.visible:
 		_open_menu()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and _menu:  # Android Back button
+		if _menu.visible:
+			get_tree().quit()
+		else:
+			_open_menu()
 
 
 func _on_message(text: String, seconds: float) -> void:

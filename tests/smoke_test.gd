@@ -128,6 +128,9 @@ func test_walk() -> void:
 	touch._input(finger)
 	check(Input.get_action_strength("forward") == 0.0, "touch stick releases")
 	touch.visible = false
+	main.hud.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(get_tree().paused and main.hud._menu.visible, "Android Back button opens the pause menu")
+	main.hud.resume()
 
 
 func test_mission() -> void:

@@ -25,6 +25,8 @@ An open-world game set in Bihar: *gaon ke ladke se Bihar ke sabse bade businessm
 
 Touch controls appear automatically on touchscreens.
 
+Export presets are included for Windows, Web (Chrome) and Android 7.0 or newer. Release signing keys are not stored in this repository.
+
 **First mission:** talk to Ramesh Chacha near your house, take his motorcycle, load milk at the dairy, and reach Gupta Ji's chai stall in Patna within 2 minutes.
 
 ## In version 0.1
@@ -41,7 +43,7 @@ Touch controls appear automatically on touchscreens.
 - [ ] **0.2** Save and load, buying a business and property, walking NPCs, traffic
 - [ ] **0.3** Bigger Patna, more vehicles, police, more missions, business management
 - [ ] **0.4** Multiplayer prototype
-- [ ] **0.5** Android build, tuning and device testing
+- [ ] **0.5** Android tuning and device testing (a first APK already builds)
 - [ ] **Later** Full story, more cities, festivals, 100+ missions
 
 ## Code
